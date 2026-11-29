@@ -27,18 +27,32 @@ export interface DependencyServerDto {
   canEdit: boolean;
 }
 
+export interface DependencyExternalServiceDto {
+  id: string;
+  name: string;
+  kind: string;
+  provider: string | null;
+  endpoint: string | null;
+  protocol: string;
+  port: number | null;
+  environment: string;
+  dependentApplicationCount: number;
+}
+
 export interface DependencyConnectionDto {
   id: string;
   sourceAppId: string;
-  targetAppId: string;
-  destinationPortMappingId: string;
-  destinationServerId: string;
+  targetAppId: string | null;
+  destinationPortMappingId: string | null;
+  destinationServerId: string | null;
+  externalServiceId: string | null;
   connectionType: string;
   canEdit: boolean;
 }
 
 export interface DependencyMapResponse {
   servers: DependencyServerDto[];
+  externalServices?: DependencyExternalServiceDto[];
   connections: DependencyConnectionDto[];
 }
 
@@ -197,14 +211,53 @@ export function mapDependencyGraph(data: DependencyMapResponse): { nodes: GraphN
   });
 
   const deploymentNodes = nodes.filter((node): node is GraphAppNode => node.type === "appNode");
+
+  // Rebuild third-party nodes from the projection so a reload restores what the operator
+  // saved. Position is derived, not stored: the canvas has no persisted layout for them.
+  (data.externalServices ?? []).forEach((service, index) => {
+    nodes.push({
+      id: `external-${service.id}`,
+      type: "externalServiceNode",
+      position: { x: 900, y: 120 + index * 110 },
+      data: {
+        service: {
+          id: service.id,
+          name: service.name,
+          kind: service.kind,
+          provider: service.provider,
+          endpoint: service.endpoint,
+          port: service.port,
+          environment: service.environment,
+          dependentApplicationCount: service.dependentApplicationCount,
+        },
+      },
+    });
+  });
+
   const edges = (data.connections ?? []).flatMap<Edge>((connection) => {
     const source = deploymentNodes
       .filter((node) => node.data.app.appId === connection.sourceAppId)
       .sort((left, right) => left.data.app.portMappingId.localeCompare(right.data.app.portMappingId))[0];
+    if (!source) return [];
+
+    if (connection.externalServiceId) {
+      const externalNode = nodes.find((node) => node.id === `external-${connection.externalServiceId}`);
+      if (!externalNode) return [];
+      return [{
+        id: connection.id,
+        source: source.id,
+        target: externalNode.id,
+        type: "floatingSmooth",
+        animated: true,
+        label: connection.connectionType,
+        data: { protocol: connection.connectionType, dependencyId: connection.id, canEdit: connection.canEdit },
+      }];
+    }
+
     const target = deploymentNodes.find(
       (node) => node.data.app.portMappingId === connection.destinationPortMappingId,
     );
-    if (!source || !target) return [];
+    if (!target) return [];
     return [{
       id: connection.id,
       source: source.id,

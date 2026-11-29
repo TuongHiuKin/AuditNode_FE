@@ -709,6 +709,28 @@ export function useDependencyLogic() {
         });
       }
 
+      // Third-party services the projection returned. Nodes are built here rather than in
+      // mapDependencyGraph because this function is the one that assembles `mappedNodes`.
+      (data.externalServices ?? []).forEach((service, serviceIndex) => {
+        mappedNodes.push({
+          id: `external-${service.id}`,
+          type: "externalServiceNode",
+          position: { x: 900, y: 120 + serviceIndex * 110 },
+          data: {
+            service: {
+              id: service.id,
+              name: service.name,
+              kind: service.kind,
+              provider: service.provider,
+              endpoint: service.endpoint,
+              port: service.port,
+              environment: service.environment,
+              dependentApplicationCount: service.dependentApplicationCount,
+            },
+          },
+        });
+      });
+
       const exactEdges = mapDependencyGraph(data).edges.map((edge) => ({
         ...edge,
         markerEnd: edgeMarker,

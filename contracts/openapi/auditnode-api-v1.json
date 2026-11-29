@@ -483,6 +483,28 @@
         }
       }
     },
+    "/api/v1/admin/users/{id}": {
+      "delete": {
+        "tags": [
+          "AdminUsers"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/api/v1/Analytics/topology": {
       "get": {
         "tags": [
@@ -3927,15 +3949,31 @@
             "format": "uuid"
           },
           "targetAppId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "destinationPortMappingId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "destinationServerId": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "externalServiceId": {
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "uuid"
           },
           "connectionType": {
@@ -4423,6 +4461,12 @@
               "$ref": "#/components/schemas/ServerNodeDto"
             }
           },
+          "externalServices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExternalServiceNodeDto"
+            }
+          },
           "connections": {
             "type": "array",
             "items": {
@@ -4514,6 +4558,67 @@
             ]
           },
           "ownerUserId": {
+            "type": "string"
+          },
+          "dependentApplicationCount": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          }
+        }
+      },
+      "ExternalServiceNodeDto": {
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "provider",
+          "endpoint",
+          "protocol",
+          "port",
+          "environment",
+          "dependentApplicationCount"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "provider": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "endpoint": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "port": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "environment": {
             "type": "string"
           },
           "dependentApplicationCount": {
