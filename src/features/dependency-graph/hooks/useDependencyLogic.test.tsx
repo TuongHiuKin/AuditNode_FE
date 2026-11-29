@@ -451,5 +451,33 @@ describe("useDependencyLogic", () => {
       expect(appNodeAfter?.parentId).toBe(initialParentId);
     }
   });
+
+  /// The graph is assembled in fetchAndMapGraph, not mapDependencyGraph, so an external
+  /// service projected by the API only reaches the canvas if this function creates a node.
+  /// Missing that was the reload bug: the API returned externalServices and nothing rendered.
+  it("creates a node for a projected external service", async () => {
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === "/api/v1/topology/map") {
+        return Promise.resolve({ data: {
+          servers: [],
+          externalServices: [{
+            id: "stripe-1", name: "Stripe", kind: "payment", provider: "Stripe",
+            endpoint: "https://api.stripe.com", protocol: "HTTPS", port: 443,
+            environment: "Production", dependentApplicationCount: 1,
+          }],
+          connections: [],
+        } });
+      }
+      if (url === "/api/v1/applications" || url === "/api/v1/servers") return Promise.resolve({ data: [] });
+      return Promise.reject(new Error(`Unknown URL: ${url}`));
+    });
+
+    const { result } = renderHook(() => useDependencyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.nodes.length).toBeGreaterThan(0));
+
+    const externalNode = result.current.nodes.find((node) => node.type === "externalServiceNode");
+    expect(externalNode?.id).toBe("external-stripe-1");
+    expect((externalNode?.data as { service: { name: string } }).service.name).toBe("Stripe");
+  });
 });
 
