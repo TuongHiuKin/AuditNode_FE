@@ -36,7 +36,7 @@ const map = {
     },
   ],
   connections: [
-    { id: "dependency-1", sourceAppId: "app-1", targetAppId: "app-2", destinationPortMappingId: "mapping-3", destinationServerId: "server-2", connectionType: "HTTP", canEdit: false },
+    { id: "dependency-1", sourceAppId: "app-1", targetAppId: "app-2", destinationPortMappingId: "mapping-3", destinationServerId: "server-2", externalServiceId: null, connectionType: "HTTP", canEdit: false },
   ],
 };
 
@@ -116,6 +116,32 @@ describe("Phase 7 graph contract", () => {
       { id: "external-stripe", type: "externalServiceNode", position: { x: 0, y: 0 }, data: { service } },
     ];
     expect(validateConnection({ source: "mapping-1", target: "external-stripe" }, nodes, [])).toBeNull();
+  });
+
+  it("restores a saved external dependency as a node and an edge after a reload", () => {
+    const withExternal = {
+      ...map,
+      externalServices: [{
+        id: "stripe-1", name: "Stripe", kind: "payment", provider: "Stripe",
+        endpoint: "https://api.stripe.com", protocol: "HTTPS", port: 443,
+        environment: "Production", dependentApplicationCount: 1,
+      }],
+      connections: [
+        ...map.connections,
+        {
+          id: "external-dependency", sourceAppId: "app-1", targetAppId: null,
+          destinationPortMappingId: null, destinationServerId: null,
+          externalServiceId: "stripe-1", connectionType: "HTTPS", canEdit: true,
+        },
+      ],
+    };
+    const graph = mapDependencyGraph(withExternal);
+    const externalNode = graph.nodes.find((node) => node.id === "external-stripe-1");
+    expect(externalNode?.type).toBe("externalServiceNode");
+    expect((externalNode?.data as { service: { name: string } }).service.name).toBe("Stripe");
+    const edge = graph.edges.find((candidate) => candidate.id === "external-dependency");
+    expect(edge?.target).toBe("external-stripe-1");
+    expect(edge?.source).toBe("mapping-1");
   });
 
   it("rejects self, duplicate and missing deployment connections", () => {

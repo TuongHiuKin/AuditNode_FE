@@ -13,4 +13,5 @@ export const adminUsersApi = {
   setStatus: async (id: string, enabled: boolean) => { await apiClient.put(`/api/v1/admin/users/${encodeURIComponent(id)}/status`, { enabled }); },
   create: async (body: CreateAdminUser) => { await apiClient.post("/api/v1/admin/users", body); },
   setSystemAdmin: async (id: string, systemAdmin: boolean) => { await apiClient.put(`/api/v1/admin/users/${encodeURIComponent(id)}/roles`, { systemAdmin }); },
+  deleteUser: async (id: string) => { await apiClient.delete(`/api/v1/admin/users/${encodeURIComponent(id)}`); },
 };

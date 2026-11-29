@@ -332,6 +332,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/Analytics/topology": {
         parameters: {
             query?: never;
@@ -2677,11 +2712,13 @@ export interface components {
             /** Format: uuid */
             sourceAppId?: string;
             /** Format: uuid */
-            targetAppId?: string;
+            targetAppId?: null | string;
             /** Format: uuid */
-            destinationPortMappingId?: string;
+            destinationPortMappingId?: null | string;
             /** Format: uuid */
-            destinationServerId?: string;
+            destinationServerId?: null | string;
+            /** Format: uuid */
+            externalServiceId?: null | string;
             connectionType?: string;
             isRestricted?: boolean;
             canEdit?: boolean;
@@ -2807,6 +2844,7 @@ export interface components {
         };
         DependencyMapDto: {
             servers?: components["schemas"]["ServerNodeDto"][];
+            externalServices?: components["schemas"]["ExternalServiceNodeDto"][];
             connections?: components["schemas"]["ConnectionDto"][];
             restrictedNodes?: components["schemas"]["RestrictedDependencyNodeDto"][];
         };
@@ -2835,6 +2873,20 @@ export interface components {
             ownerUserId?: string;
             /** Format: int32 */
             dependentApplicationCount?: number | string;
+        };
+        ExternalServiceNodeDto: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            kind: string;
+            provider: null | string;
+            endpoint: null | string;
+            protocol: string;
+            /** Format: int32 */
+            port: null | number | string;
+            environment: string;
+            /** Format: int32 */
+            dependentApplicationCount: number | string;
         };
         IdentityAdminUserDto: {
             id: string;

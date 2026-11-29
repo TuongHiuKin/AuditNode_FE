@@ -11,7 +11,7 @@ export function AdminUsers() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [draft, setDraft] = useState({ username: "", email: "", password: "" });
-  const { users, status, create, role, size } = useAdminUsers(search, page);
+  const { users, status, create, role, remove, size } = useAdminUsers(search, page);
 
   const changeRole = async (user: AdminUser) => {
     const systemAdmin = !user.isSystemAdmin;
@@ -23,6 +23,19 @@ export function AdminUsers() {
       toast.error(axios.isAxiosError(error) && error.response?.status === 409
         ? "The last SystemAdmin cannot be revoked."
         : "Unable to update system role.");
+    }
+  };
+
+  const deleteUser = async (user: AdminUser) => {
+    if (!window.confirm(`Permanently delete ${user.username}? This cannot be undone.`)) return;
+    try {
+      await remove.mutateAsync(user.id);
+      toast.success("User deleted.");
+    } catch (error: unknown) {
+      // The API refuses while the account still owns catalog rows, which would otherwise be orphaned.
+      toast.error(axios.isAxiosError(error) && error.response?.status === 409
+        ? "This user still owns catalog data. Delete or transfer it first, or lock the account instead."
+        : "Unable to delete user.");
     }
   };
 
@@ -73,6 +86,7 @@ export function AdminUsers() {
                   <Link to={`/admin/users/${user.id}`} className="rounded-md border border-border px-3 py-1.5">Manage</Link>
                   <button disabled={status.isPending} onClick={() => status.mutate({ id: user.id, enabled: !user.enabled })} className="rounded-md border border-border px-3 py-1.5 disabled:opacity-50">{user.enabled ? "Lock" : "Activate"}</button>
                   <button disabled={role.isPending} onClick={() => void changeRole(user)} className="rounded-md border border-border px-3 py-1.5 disabled:opacity-50">{user.isSystemAdmin ? "Revoke SystemAdmin" : "Grant SystemAdmin"}</button>
+                  <button disabled={remove.isPending} onClick={() => void deleteUser(user)} className="rounded-md border border-destructive/50 px-3 py-1.5 text-destructive disabled:opacity-50">Delete</button>
                 </td>
               </tr>
             ))}</tbody>
