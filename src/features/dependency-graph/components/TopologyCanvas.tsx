@@ -11,6 +11,7 @@ import "@xyflow/react/dist/style.css";
 
 import { TopologyServerNode } from "@/features/dependency-graph/components/TopologyServerNode";
 import { TopologyLabelGroupNode } from "@/features/dependency-graph/components/TopologyLabelGroupNode";
+import { TopologyExternalServiceNode } from "@/features/dependency-graph/components/TopologyExternalServiceNode";
 import { GraphToolbar } from "@/features/dependency-graph/components/GraphToolbar";
 
 const defaultEdgeOptions: DefaultEdgeOptions = {
@@ -41,6 +42,7 @@ export function TopologyCanvas({
   const nodeTypes: NodeTypes = useMemo(() => ({
     topologyServerNode: TopologyServerNode,
     topologyLabelGroupNode: TopologyLabelGroupNode,
+    topologyExternalServiceNode: TopologyExternalServiceNode,
   }), []);
 
   return (

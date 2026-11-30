@@ -150,6 +150,112 @@ describe("useTopologyLogic (Isolated)", () => {
     });
   });
 
+  it("renders an external service as its own node type, placed right of the server grid", async () => {
+    const mockData = {
+      servers: [
+        { id: "s1", serverId: "s1", hostname: "h1", ipAddress: "i1", labels: [], applications: [] },
+      ],
+      externalServices: [
+        {
+          id: "stripe-1",
+          name: "Stripe",
+          kind: "payment",
+          provider: "Stripe",
+          endpoint: "https://api.stripe.com",
+          protocol: "https",
+          port: 443,
+          environment: "Production",
+          dependentApplicationCount: 2,
+        },
+      ],
+      connections: [],
+    };
+
+    vi.mocked(apiClient.get).mockResolvedValue({ data: mockData });
+
+    const { result } = renderHook(() => useTopologyLogic(), { wrapper });
+
+    await waitFor(() => expect(result.current.nodes.length).toBe(2));
+
+    const server = result.current.nodes.find(n => n.id === "s1");
+    const external = result.current.nodes.find(n => n.id === "topology-external-stripe-1");
+
+    expect(external?.type).toBe("topologyExternalServiceNode");
+    expect((external?.data as any).service.name).toBe("Stripe");
+    // The server keeps the grid origin and the external column clears the server's right edge.
+    expect(server?.position.x).toBe(0);
+    expect(external!.position.x).toBeGreaterThan(280);
+  });
+
+  it("an external service does not add edges — topology is an inventory, not a dependency graph", async () => {
+    const mockData = {
+      servers: [
+        { id: "s1", serverId: "s1", hostname: "h1", ipAddress: "i1", labels: [], applications: [] },
+      ],
+      externalServices: [
+        {
+          id: "stripe-1",
+          name: "Stripe",
+          kind: "payment",
+          provider: null,
+          endpoint: null,
+          protocol: null,
+          port: null,
+          environment: "Production",
+          dependentApplicationCount: 1,
+        },
+      ],
+      connections: [
+        { id: "c1", sourceAppId: "app-1", externalServiceId: "stripe-1", externalServiceName: "Stripe" },
+      ],
+    };
+
+    vi.mocked(apiClient.get).mockResolvedValue({ data: mockData });
+
+    const { result } = renderHook(() => useTopologyLogic(), { wrapper });
+
+    await waitFor(() => expect(result.current.nodes.length).toBe(2));
+    expect(result.current.edges).toEqual([]);
+  });
+
+  it("keeps external services through the re-layout that runs when a server expands", async () => {
+    const mockData = {
+      servers: [
+        { id: "s1", serverId: "s1", hostname: "h1", ipAddress: "i1", labels: [], applications: [] },
+      ],
+      externalServices: [
+        {
+          id: "stripe-1",
+          name: "Stripe",
+          kind: "payment",
+          provider: null,
+          endpoint: null,
+          protocol: null,
+          port: null,
+          environment: "Production",
+          dependentApplicationCount: 3,
+        },
+      ],
+      connections: [],
+    };
+
+    vi.mocked(apiClient.get).mockResolvedValue({ data: mockData });
+
+    const { result } = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.nodes.length).toBe(2));
+
+    // Expanding a server changes its width, which triggers performLayout again. A layout that
+    // only returned servers would silently drop the external node here.
+    act(() => {
+      result.current.onNodesChange([{ id: "s1", type: "dimensions", dimensions: { width: 400, height: 260 } }]);
+    });
+
+    await waitFor(() => {
+      expect(result.current.nodes.some(n => n.id === "s1")).toBe(true);
+    });
+    expect(result.current.nodes.some(n => n.id === "topology-external-stripe-1")).toBe(true);
+  });
+
   it("clears immediately and ignores a late topology response from the previous owner", async () => {
     let resolveA!: (value: { data: any }) => void;
     let resolveB!: (value: { data: any }) => void;

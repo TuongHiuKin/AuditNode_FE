@@ -36,4 +36,24 @@ export interface TopologyServerNodeData extends Record<string, unknown> {
 }
 
 export type TopologyServerNode = Node<TopologyServerNodeData, "topologyServerNode">;
-export type TopologyNode = TopologyServerNode;
+
+export interface TopologyExternalServiceNodeData extends Record<string, unknown> {
+  service: {
+    id: string;
+    name: string;
+    kind: string;
+    provider?: string | null;
+    endpoint?: string | null;
+    protocol?: string | null;
+    port?: number | null;
+    environment?: string;
+    dependentApplicationCount?: number;
+  };
+}
+
+export type TopologyExternalServiceNode = Node<
+  TopologyExternalServiceNodeData,
+  "topologyExternalServiceNode"
+>;
+
+export type TopologyNode = TopologyServerNode | TopologyExternalServiceNode;

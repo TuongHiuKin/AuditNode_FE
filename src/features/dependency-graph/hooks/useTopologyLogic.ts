@@ -152,14 +152,18 @@ export function useTopologyLogic() {
   }, []);
 
   // ── Auto-Layout Logic ──────────────────────────────────────────────────
+  // Servers flow through a fixed grid. External services are placed in a column to the right
+  // of that grid so they never overlap it, however many rows the servers take.
   const performLayout = useCallback((currentNodes: Node[]) => {
     const servers = currentNodes.filter(n => n.type === "topologyServerNode");
+    const externals = currentNodes.filter(n => n.type === "topologyExternalServiceNode");
 
     const GRID_GAP = 60;
     const COLUMNS = 3;
     let currentRowHeight = 0;
     let currentX = 0;
     let currentY = 0;
+    let gridRightEdge = 0;
 
     const layoutedServers = servers.map((srv, index) => {
       const data = srv.data as any;
@@ -176,6 +180,7 @@ export function useTopologyLogic() {
 
       currentX += width + GRID_GAP;
       currentRowHeight = Math.max(currentRowHeight, height);
+      gridRightEdge = Math.max(gridRightEdge, position.x + width);
 
       return {
         ...srv,
@@ -184,7 +189,22 @@ export function useTopologyLogic() {
       };
     });
 
-    return layoutedServers;
+    const EXTERNAL_COLUMN_GAP = 80;
+    const EXTERNAL_ROW_GAP = 20;
+    const EXTERNAL_WIDTH = 280;
+    const EXTERNAL_HEIGHT = 80;
+
+    const externalStartX = gridRightEdge > 0 ? gridRightEdge + EXTERNAL_COLUMN_GAP : 0;
+
+    const layoutedExternals = externals.map((svc, index) => ({
+      ...svc,
+      position: {
+        x: externalStartX,
+        y: index * (EXTERNAL_HEIGHT + EXTERNAL_ROW_GAP),
+      },
+    }));
+
+    return [...layoutedServers, ...layoutedExternals];
   }, []);
 
   // Re-layout when nodes change (expansion toggle)
@@ -267,6 +287,30 @@ export function useTopologyLogic() {
               isExpanded: false,
               width: 280,
               height: 80
+            },
+          });
+        });
+
+        // External services the owner depends on. Rendered as their own node type so a
+        // third-party system never looks like infrastructure this team operates. No edges:
+        // this page is an inventory, and connections are drawn on the Dependency page.
+        data.externalServices?.forEach((svc) => {
+          mappedNodes.push({
+            id: `topology-external-${svc.id}`,
+            type: "topologyExternalServiceNode",
+            position: { x: 0, y: 0 },
+            data: {
+              service: {
+                id: svc.id,
+                name: svc.name,
+                kind: svc.kind,
+                provider: svc.provider,
+                endpoint: svc.endpoint,
+                protocol: svc.protocol,
+                port: svc.port,
+                environment: svc.environment,
+                dependentApplicationCount: svc.dependentApplicationCount,
+              },
             },
           });
         });
