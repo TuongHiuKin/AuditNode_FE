@@ -74,12 +74,20 @@ docker compose -f e2e/stack/docker-compose.yml config >/dev/null && echo "config
 
 ### Reading the values back for a manual API probe
 
-The values only exist inside the running containers, which is enough to authenticate against the API by hand without storing them anywhere:
+The values only exist inside the running containers, which is enough to authenticate against the API by hand without storing them anywhere. **Dry-run the extraction before the `eval`**, because a stray line makes it fail silently in a way that looks like the variables were never set:
 
 ```bash
-eval "$(docker inspect auditnode-e2e-backend-1 \
+docker inspect auditnode-e2e-app-bootstrap-1 \
   --format '{{range .Config.Env}}{{println .}}{{end}}' \
-  | grep 'BootstrapAdmin' | sed 's/^/export /')"
+  | grep -E '^E2E_[A-Z0-9_]+_(USERNAME|PASSWORD)=' | head -3
+```
+
+Then export them once that output looks right:
+
+```bash
+eval "$(docker inspect auditnode-e2e-app-bootstrap-1 \
+  --format '{{range .Config.Env}}{{println .}}{{end}}' \
+  | grep -E '^E2E_[A-Z0-9_]+_(USERNAME|PASSWORD)=' | sed 's/^/export /')"
 
 TOKEN=$(curl -s -X POST http://127.0.0.1:15000/api/v1/auth/login \
   -H 'content-type: application/json' \
@@ -87,11 +95,22 @@ TOKEN=$(curl -s -X POST http://127.0.0.1:15000/api/v1/auth/login \
   | python -c 'import sys,json;print(json.load(sys.stdin)["accessToken"])')
 ```
 
-Same shape for the actor variables `app-bootstrap` received. Do not paste the output of `docker inspect` unedited into a transcript — it contains the signing key as well.
+Use the `^E2E_[A-Z0-9_]+_(USERNAME|PASSWORD)=` pattern, not `^E2E_`. The wider pattern also matches compose-internal names that are not exported anywhere, and `Identity__BootstrapAdmin__*` is what holds the bootstrap admin credentials, not `E2E_*`.
+
+Do not paste the output of `docker inspect` unedited into a transcript — it contains the signing key as well.
 
 ### Playwright variables
 
+Two separate gates, and confusing them wastes a run:
+
+1. **Compose** needs its 15 variables to start containers (table above).
+2. **Playwright with `E2E_EXTERNAL_STACK=1`** additionally refuses to run unless all twelve actor variables are in *its own* process environment — `e2e/global-setup.ts:3-9` lists them and throws `E2E preflight failed: missing required process environment variables: ...` naming exactly which are absent.
+
+So exporting the compose variables is not enough. The Playwright process must also see the six username/password pairs, because the browser tests sign in as those actors. Pin that down before spending a build cycle.
+
 `E2E_EXTERNAL_STACK=1` is what makes the suite point at the composed stack instead of a local dev server. With it set, `E2E_FRONTEND_URL` defaults to `http://localhost:15173`; when calling the API directly from a test, `E2E_BACKEND_URL` and `E2E_BACKEND_PEER_URL` default to `15000` and `15001`. Both backend URLs are read in `global-setup.ts` and the peer is additionally used by `rbac-access-contracts.spec.ts`, so a non-default peer port must be set explicitly.
+
+The preflight also probes `/health/live`, `/health/ready`, `/openapi/v1.json` on the backend, `/health/ready` on the peer, and the frontend, so a stack that is up but mid-migration fails there rather than in the first test.
 
 ## Environment variables that trip you up
 
