@@ -11,6 +11,114 @@ docker compose -f e2e/stack/docker-compose.yml wait backend-peer-ready frontend-
 E2E_EXTERNAL_STACK=1 E2E_FRONTEND_URL=http://localhost:15173 E2E_BACKEND_URL=http://localhost:15000 npm run test:e2e
 ```
 
+See [Environment variables](#environment-variables) for the full list, their shapes, and a recipe that does not write credentials to disk.
+
+## Environment variables
+
+### Required — the stack refuses to start without these
+
+Fifteen variables, no defaults. Grouped by what they configure rather than alphabetically, because the actor pairs are what you actually fill in.
+
+| Variable | Purpose | Shape |
+|---|---|---|
+| `E2E_DB_USERNAME` | PostgreSQL role for the E2E database | short identifier, e.g. `auditnode` |
+| `E2E_DB_PASSWORD` | Password for that role | any non-empty string |
+| `E2E_IDENTITY_SIGNING_KEY` | HMAC key the backend signs JWTs with | **at least 32 bytes**. A 58-character plain string is what the current stack uses; the key is read as raw text, not decoded from base64 |
+| `E2E_SYSTEM_ADMIN_USERNAME` / `_PASSWORD` | `systemAdmin` actor | see note on passwords below |
+| `E2E_OWNER_USERNAME` / `_PASSWORD` | `owner` actor — owns the private/shared catalog fixtures | |
+| `E2E_WORKSPACE_ADMIN_USERNAME` / `_PASSWORD` | `managedUser` actor | legacy name, see below |
+| `E2E_LABEL_AUDITOR_USERNAME` / `_PASSWORD` | `editor` actor | legacy name, see below |
+| `E2E_FRAME_AUDITOR_USERNAME` / `_PASSWORD` | `secondOwner` actor | legacy name, see below |
+| `E2E_VIEWER_USERNAME` / `_PASSWORD` | `viewer` actor | |
+
+Passwords must satisfy the identity policy configured in `AuditNode.API/Program.cs`: `RequiredLength = 8` and no non-alphanumeric requirement, so `ownerpass1` is accepted while `short` is not. `bootstrap-app.mjs` drives the application's own APIs to create these accounts, so a password the policy refuses fails the bootstrap container rather than silently producing an actor nobody can log in as.
+
+**The three legacy actor names are misleading, not historical clutter.** `e2e/fixtures/actors.ts` maps them to current roles: `E2E_WORKSPACE_ADMIN_*` is the `managedUser` actor, `E2E_LABEL_AUDITOR_*` is `editor`, and `E2E_FRAME_AUDITOR_*` is `secondOwner`. They survive because renaming them would force every existing CI secret and local shell to be migrated at once, for no behavioural gain. Read the mapping, not the name.
+
+### Optional — sensible defaults
+
+| Variable | Default | Notes |
+|---|---|---|
+| `E2E_POSTGRES_PORT` | `15432` | Exists so the opt-in `AUDITNODE_TEST_POSTGRES` advisory-lock tests can reach this database from the host |
+| `E2E_BACKEND_PORT` | `15000` | |
+| `E2E_BACKEND_PEER_PORT` | `15001` | Second backend for the cross-process SystemAdmin invariant |
+| `E2E_FRONTEND_PORT` | `15173` | |
+| `E2E_CAPTURE_OPENAPI` | unset | Captures the OpenAPI document during a run |
+
+All published ports bind to loopback only.
+
+### Passing credentials without writing them to disk
+
+The stack deliberately has no `.env` file and none should be created. The safe pattern is to export in the calling shell, so the values live only in that process and its children:
+
+```bash
+export E2E_DB_USERNAME=auditnode
+export E2E_DB_PASSWORD='...'
+export E2E_IDENTITY_SIGNING_KEY='...'            # >= 32 bytes
+export E2E_SYSTEM_ADMIN_USERNAME=sysadmin
+export E2E_SYSTEM_ADMIN_PASSWORD='...'
+export E2E_OWNER_USERNAME=owner
+export E2E_OWNER_PASSWORD='...'
+export E2E_WORKSPACE_ADMIN_USERNAME=managed
+export E2E_WORKSPACE_ADMIN_PASSWORD='...'
+export E2E_LABEL_AUDITOR_USERNAME=editor
+export E2E_LABEL_AUDITOR_PASSWORD='...'
+export E2E_FRAME_AUDITOR_USERNAME=secondowner
+export E2E_FRAME_AUDITOR_PASSWORD='...'
+export E2E_VIEWER_USERNAME=viewer
+export E2E_VIEWER_PASSWORD='...'
+docker compose -f e2e/stack/docker-compose.yml config >/dev/null && echo "config resolves"
+```
+
+`npm run e2e:config` prints the resolved compose file — a fast way to prove every required variable is present before waiting on a build.
+
+### Reading the values back for a manual API probe
+
+The values only exist inside the running containers, which is enough to authenticate against the API by hand without storing them anywhere. **Dry-run the extraction before the `eval`**, because a stray line makes it fail silently in a way that looks like the variables were never set:
+
+```bash
+docker inspect auditnode-e2e-app-bootstrap-1 \
+  --format '{{range .Config.Env}}{{println .}}{{end}}' \
+  | grep -E '^E2E_[A-Z0-9_]+_(USERNAME|PASSWORD)=' | head -3
+```
+
+Then export them once that output looks right:
+
+```bash
+eval "$(docker inspect auditnode-e2e-app-bootstrap-1 \
+  --format '{{range .Config.Env}}{{println .}}{{end}}' \
+  | grep -E '^E2E_[A-Z0-9_]+_(USERNAME|PASSWORD)=' | sed 's/^/export /')"
+
+TOKEN=$(curl -s -X POST http://127.0.0.1:15000/api/v1/auth/login \
+  -H 'content-type: application/json' \
+  -d "{\"username\":\"$Identity__BootstrapAdmin__Username\",\"password\":\"$Identity__BootstrapAdmin__Password\"}" \
+  | python -c 'import sys,json;print(json.load(sys.stdin)["accessToken"])')
+```
+
+Use the `^E2E_[A-Z0-9_]+_(USERNAME|PASSWORD)=` pattern, not `^E2E_`. The wider pattern also matches compose-internal names that are not exported anywhere, and `Identity__BootstrapAdmin__*` is what holds the bootstrap admin credentials, not `E2E_*`.
+
+Do not paste the output of `docker inspect` unedited into a transcript — it contains the signing key as well.
+
+### Playwright variables
+
+Two separate gates, and confusing them wastes a run:
+
+1. **Compose** needs its 15 variables to start containers (table above).
+2. **Playwright with `E2E_EXTERNAL_STACK=1`** additionally refuses to run unless all twelve actor variables are in *its own* process environment — `e2e/global-setup.ts:3-9` lists them and throws `E2E preflight failed: missing required process environment variables: ...` naming exactly which are absent.
+
+So exporting the compose variables is not enough. The Playwright process must also see the six username/password pairs, because the browser tests sign in as those actors. Pin that down before spending a build cycle.
+
+`E2E_EXTERNAL_STACK=1` is what makes the suite point at the composed stack instead of a local dev server. With it set, `E2E_FRONTEND_URL` defaults to `http://localhost:15173`; when calling the API directly from a test, `E2E_BACKEND_URL` and `E2E_BACKEND_PEER_URL` default to `15000` and `15001`. Both backend URLs are read in `global-setup.ts` and the peer is additionally used by `rbac-access-contracts.spec.ts`, so a non-default peer port must be set explicitly.
+
+The preflight also probes `/health/live`, `/health/ready`, `/openapi/v1.json` on the backend, `/health/ready` on the peer, and the frontend, so a stack that is up but mid-migration fails there rather than in the first test.
+
+## Environment variables that trip you up
+
+- **`UID` is readonly in bash.** `UID=$(curl ...)` fails with `readonly variable` and leaves whatever the shell already had, so a follow-up request silently targets the wrong id. Use `USER_ID` or similar. This has bitten at least one debugging session.
+- **`POST /api/v1/admin/users` returns `201` with an empty body.** The new identity's id is not in the response; either read it from a subsequent `GET /api/v1/admin/users?search=<username>`, or parse paged results. Assuming a body produces an empty id and a `404` or `405` on the next call.
+- **Cursors are encrypted with the `backend-keys` volume.** `backend` and `backend-peer` deliberately share it so cross-instance cursor portability is testable. `docker compose down -v` destroys the ring, and every cursor a client was holding stops decrypting — expected, but surprising if you were mid-investigation.
+- **Port `5433` is not this stack.** On a machine where another project's PostgreSQL owns `5433`, the opt-in `AUDITNODE_TEST_POSTGRES` runs must pick a different host port; the E2E stack itself defaults to `15432` for exactly this reason.
+
 The bootstrap reconciles an existing realm, clients, and users, then idempotently creates two owner catalogs, same-named Business Labels, private/shared resources, and Viewer/Editor Label Grants through application APIs. The legacy environment-variable names are retained only to avoid credential migration; they no longer imply Workspace or Auditor roles. The frontend uses a same-origin Vite proxy, so both host-run and Compose-run Playwright browsers reach the backend without container-local `localhost` assumptions. External-stack tests are forced to one worker because the grant upgrade/revoke/restore contract mutates shared fixture state.
 
 The migration runner upgrades volumes that already have a valid EF migration history, and the readiness chain verifies the owner-scoped topology/dependency views created by migrations. A volume created by the former Workspace initializer is not a valid Phase 9 fixture; recreate only the named E2E project volume after confirming its exact target. For release evidence, run against a fresh project volume so the complete migration history is exercised.
