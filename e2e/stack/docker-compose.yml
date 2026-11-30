@@ -35,6 +35,10 @@ services:
       Cors__AllowedOrigins__0: http://localhost:${E2E_FRONTEND_PORT:-15173}
       # The suite signs in as six actors from one address; keep the app default everywhere else.
       RateLimiting__AuthPermitLimit: 500
+      # The cursor is encrypted with this ring; without a shared volume every backend restart
+      # mints new keys and invalidates cursors the tests (or clients) already hold.
+      DataProtection__KeysPath: /var/auditnode/keys
+      DataProtection__ApplicationName: AuditNode
     depends_on:
       postgres:
         condition: service_healthy
@@ -60,6 +64,8 @@ services:
     environment: *backend-environment
     ports:
       - "127.0.0.1:${E2E_BACKEND_PORT:-15000}:5000"
+    volumes:
+      - backend-keys:/var/auditnode/keys
     depends_on:
       schema-views:
         condition: service_completed_successfully
@@ -77,6 +83,10 @@ services:
     environment: *backend-environment
     ports:
       - "127.0.0.1:${E2E_BACKEND_PEER_PORT:-15001}:5000"
+    # Deliberately the same volume as `backend`: two instances must be able to decrypt
+    # each other's cursors, which is the behaviour this stack is meant to prove.
+    volumes:
+      - backend-keys:/var/auditnode/keys
     depends_on:
       schema-views:
         condition: service_completed_successfully
@@ -174,3 +184,4 @@ volumes:
   postgres-data:
   frontend-node-modules:
   playwright-node-modules:
+  backend-keys:
