@@ -2881,7 +2881,7 @@ export interface components {
             kind: string;
             provider: null | string;
             endpoint: null | string;
-            protocol: string;
+            protocol: null | string;
             /** Format: int32 */
             port: null | number | string;
             environment: string;

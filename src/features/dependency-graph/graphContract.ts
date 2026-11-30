@@ -33,7 +33,7 @@ export interface DependencyExternalServiceDto {
   kind: string;
   provider: string | null;
   endpoint: string | null;
-  protocol: string;
+  protocol: string | null;
   port: number | null;
   environment: string;
   dependentApplicationCount: number;
