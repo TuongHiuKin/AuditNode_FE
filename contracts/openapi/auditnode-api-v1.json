@@ -4607,7 +4607,10 @@
             ]
           },
           "protocol": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "port": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
