@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import apiClient from "@/shared/api/client";
+import { withRefreshLock } from "@/shared/auth/refreshLock";
 import {
   beginAuthInitialization,
   clearClientSession,
@@ -85,10 +86,14 @@ export function useAuth(): AuthContextValue {
 
 async function restoreSession() {
   try {
-    const response = await apiClient.post<TokenResponse>(
-      "/api/v1/auth/refresh",
-      undefined,
-      { withCredentials: true, skipAuthRefresh: true },
+    // Same lock as the interceptor: a reload in two tabs at once must not exchange the refresh
+    // token twice, or the API treats the loser as a replay and ends the session.
+    const response = await withRefreshLock(() =>
+      apiClient.post<TokenResponse>(
+        "/api/v1/auth/refresh",
+        undefined,
+        { withCredentials: true, skipAuthRefresh: true },
+      ),
     );
     await establishSession(response.data.accessToken);
   } catch {
