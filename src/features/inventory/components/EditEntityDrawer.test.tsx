@@ -90,7 +90,8 @@ describe("EditEntityDrawer", () => {
   it("renders and fetches application data and available servers when opened", async () => {
     vi.mocked(apiClient.get).mockImplementation((url) => {
       if (url.includes("/api/v1/applications")) return Promise.resolve({ data: mockAppData });
-      if (url === "/api/v1/servers") return Promise.resolve({ data: [mockServerData] });
+      // The list is now requested page by page, so the URL carries a limit parameter.
+      if (url === "/api/v1/servers") return Promise.resolve({ data: { items: [mockServerData], nextCursor: null } });
       return Promise.reject(new Error("Not found"));
     });
 
@@ -111,7 +112,10 @@ describe("EditEntityDrawer", () => {
     });
 
     expect(apiClient.get).toHaveBeenCalledWith("/api/v1/applications/app-456");
-    expect(apiClient.get).toHaveBeenCalledWith("/api/v1/servers");
+    expect(apiClient.get).toHaveBeenCalledWith(
+      "/api/v1/servers",
+      expect.objectContaining({ params: expect.objectContaining({ limit: 100 }) }),
+    );
   });
 
   it("updates a server through the canonical endpoint and retains the required IP address", async () => {
@@ -147,7 +151,8 @@ describe("EditEntityDrawer", () => {
   it("submits the application form with migration fields and stays open", async () => {
     vi.mocked(apiClient.get).mockImplementation((url) => {
       if (url.includes("/api/v1/applications")) return Promise.resolve({ data: mockAppData });
-      if (url === "/api/v1/servers") return Promise.resolve({ data: [mockServerData] });
+      // The list is now requested page by page, so the URL carries a limit parameter.
+      if (url === "/api/v1/servers") return Promise.resolve({ data: { items: [mockServerData], nextCursor: null } });
       return Promise.reject(new Error("Not found"));
     });
     vi.mocked(apiClient.put).mockResolvedValue({ data: {} });
@@ -202,7 +207,8 @@ describe("EditEntityDrawer", () => {
   it("updates metadata and labels without changing an unselected deployment", async () => {
     vi.mocked(apiClient.get).mockImplementation((url) => {
       if (url.includes("/api/v1/applications")) return Promise.resolve({ data: mockAppData });
-      if (url === "/api/v1/servers") return Promise.resolve({ data: [mockServerData] });
+      // The list is now requested page by page, so the URL carries a limit parameter.
+      if (url === "/api/v1/servers") return Promise.resolve({ data: { items: [mockServerData], nextCursor: null } });
       return Promise.reject(new Error("Not found"));
     });
     vi.mocked(apiClient.put).mockResolvedValue({ data: {} });

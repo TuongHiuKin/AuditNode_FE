@@ -27,6 +27,9 @@ test.describe('Dependency Graph - Label Grouping & 3-Tier Nesting', () => {
     await page.route(/\/api\/v1\/auth\/me$/, route => route.fulfill({ json: { id: 'mock-owner', username: 'mock-owner', email: 'owner@example.test', roles: [] } }));
     await page.route(/\/api\/v1\/labels(?:\?|$)/, route => route.fulfill({ json: { items: [sharedLabel], nextCursor: null, hasNextPage: false } }));
     await page.route(/\/api\/v1\/(?:servers|applications|datacenters)(?:\?|$)/, route => route.fulfill({ json: { items: [], nextCursor: null, hasNextPage: false } }));
+    // The palette reads this as a bare array; wrapping it in a paged envelope makes the client
+    // call .map on an object. The endpoint returns a plain list today.
+    await page.route(/\/api\/v1\/external-services(?:\?|$)/, route => route.fulfill({ json: [] }));
     await page.route(/\/api\/v1\/topology\/state(?:\?|$)/, route => route.fulfill({ json: { version: 0, nodes: [], edges: [] } }));
 
     // Mock the graph integration boundary so this suite never claims backend coverage.
