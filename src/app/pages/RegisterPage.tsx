@@ -45,6 +45,7 @@ export function RegisterPage() {
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [success, setSuccess] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const navigate = useNavigate();
@@ -55,6 +56,7 @@ export function RegisterPage() {
     if (loading) return;
     setError(null);
     setSuccess(null);
+    setFieldErrors({});
 
     if (password !== confirmPassword) {
       setError("Passwords do not match.");
@@ -70,6 +72,28 @@ export function RegisterPage() {
       }, 1500);
     } catch (error: unknown) {
       const status = axios.isAxiosError(error) ? error.response?.status : undefined;
+
+      // A 400 carries the field map, so the message can sit next to the input instead of a
+      // generic banner that leaves the user guessing which value the policy refused.
+      if (status === 400) {
+        const problem = axios.isAxiosError(error)
+          ? (error.response?.data as { errors?: Record<string, string[]> } | undefined)
+          : undefined;
+        const messages: Record<string, string> = {};
+        for (const [field, list] of Object.entries(problem?.errors ?? {})) {
+          const first = Array.isArray(list) ? list[0] : undefined;
+          if (first) messages[field.toLowerCase()] = first;
+        }
+
+        if (Object.keys(messages).length > 0) {
+          setFieldErrors(messages);
+          setError("Please correct the highlighted fields.");
+        } else {
+          setError("The registration details were refused. Please check them and try again.");
+        }
+        return;
+      }
+
       setError(status === 409
         ? "Username or email already exists."
         : status === 503
@@ -266,10 +290,15 @@ export function RegisterPage() {
                 onChange={(e) => setUsername(e.target.value)}
                 required
                 placeholder="e.g. jdoe"
-                style={inputStyle}
+                style={{ ...inputStyle, borderColor: "var(--danger)" }}
                 onFocus={handleFocus}
                 onBlur={handleBlur}
               />
+              {fieldErrors.username && (
+                <span style={{ fontSize: "0.75rem", color: "var(--danger)", lineHeight: 1.4 }}>
+                  {fieldErrors.username}
+                </span>
+              )}
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -281,10 +310,15 @@ export function RegisterPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 placeholder="name@company.com"
-                style={inputStyle}
+                style={{ ...inputStyle, borderColor: "var(--danger)" }}
                 onFocus={handleFocus}
                 onBlur={handleBlur}
               />
+              {fieldErrors.email && (
+                <span style={{ fontSize: "0.75rem", color: "var(--danger)", lineHeight: 1.4 }}>
+                  {fieldErrors.email}
+                </span>
+              )}
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -296,10 +330,15 @@ export function RegisterPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 placeholder="••••••••"
-                style={inputStyle}
+                style={{ ...inputStyle, borderColor: "var(--danger)" }}
                 onFocus={handleFocus}
                 onBlur={handleBlur}
               />
+              {fieldErrors.password && (
+                <span style={{ fontSize: "0.75rem", color: "var(--danger)", lineHeight: 1.4 }}>
+                  {fieldErrors.password}
+                </span>
+              )}
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
@@ -311,10 +350,15 @@ export function RegisterPage() {
                 onChange={(e) => setConfirmPassword(e.target.value)}
                 required
                 placeholder="••••••••"
-                style={inputStyle}
+                style={{ ...inputStyle, borderColor: "var(--danger)" }}
                 onFocus={handleFocus}
                 onBlur={handleBlur}
               />
+              {fieldErrors.confirmpassword && (
+                <span style={{ fontSize: "0.75rem", color: "var(--danger)", lineHeight: 1.4 }}>
+                  {fieldErrors.confirmpassword}
+                </span>
+              )}
             </div>
 
             <button
