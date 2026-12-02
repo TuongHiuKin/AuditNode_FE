@@ -65,10 +65,10 @@ export function ShareLabelModal({ open, onOpenChange, labels }: { open: boolean;
         </div>}
         <div className="grid gap-2 rounded-lg border border-border p-3">
           <h3 className="flex items-center gap-2 text-sm font-semibold"><ShieldCheck size={16} /> Invite an existing user</h3>
-          <input aria-label="Search system users" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Username or email (3+ characters)" className="rounded-lg border border-border bg-background px-3 py-2 text-sm" />
+          <input aria-label="Search system users" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Exact username or email (3+ characters)" className="rounded-lg border border-border bg-background px-3 py-2 text-sm" />
           <div className="grid grid-cols-[1fr_130px_auto] gap-2">
             <select aria-label="Grant user" value={userId} onChange={(event) => setUserId(event.target.value)} className="rounded-lg border border-border bg-background px-3 py-2 text-sm">
-              <option value="">Select enabled user</option>{options.data?.users.map((user) => <option key={user.id} value={user.id}>{user.username}{user.email ? ` · ${user.email}` : ""}</option>)}
+              <option value="">Select enabled user</option>{options.data?.users.map((user) => <option key={user.id} value={user.id}>{user.username}</option>)}
             </select>
             <select aria-label="Grant permission" value={permission} onChange={(event) => setPermission(event.target.value as GrantPermission)} className="rounded-lg border border-border bg-background px-3 py-2 text-sm"><option value="viewer">Viewer</option><option value="editor">Editor</option></select>
             <button disabled={!userId || ownerShareBlocked || mutations.createGrant.isPending} onClick={() => void createGrant()} className="rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground disabled:opacity-50">Grant</button>

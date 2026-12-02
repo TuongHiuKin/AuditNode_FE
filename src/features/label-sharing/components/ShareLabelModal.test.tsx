@@ -20,7 +20,7 @@ vi.mock("@/features/label-sharing/api/useLabelSharing", () => ({
   useLabelGrants: () => ({ data: hookMocks.grants }),
   useShareOptions: () => ({
     data: {
-      users: [{ id: "user-2", username: "reviewer", email: "reviewer@example.test" }],
+      users: [{ id: "user-2", username: "reviewer" }],
       sharesAllOwnerResources: false,
     },
   }),
