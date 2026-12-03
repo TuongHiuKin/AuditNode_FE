@@ -131,8 +131,11 @@ describe('UniversalSearch Component', () => {
     };
     const requestA = new Promise<{ data: SearchResultFixture[] }>((resolve) => { resolveA = resolve; });
     const requestB = new Promise<{ data: SearchResultFixture[] }>((resolve) => { resolveB = resolve; });
+    const paramsOf = (config: unknown) =>
+      (config as { params?: { q?: string; view?: string } } | undefined)?.params;
+
     vi.mocked(apiClient.get).mockImplementation((_url, config) => {
-      const keyword = config?.params?.q;
+      const keyword = paramsOf(config)?.q;
       if (keyword === 'alpha') return requestA;
       if (keyword === 'beta') return requestB;
       return Promise.resolve({ data: [] });
@@ -145,7 +148,10 @@ describe('UniversalSearch Component', () => {
     fireEvent.click(screen.getByText('Shared scope'));
     await waitFor(() => expect(input.value).toBe(''));
     fireEvent.change(input, { target: { value: 'beta' } });
-    await waitFor(() => expect(vi.mocked(apiClient.get).mock.calls.some(([, config]) => config?.params?.q === 'beta' && config?.params?.view === 'shared')).toBe(true), { timeout: 1000 });
+    await waitFor(() => expect(vi.mocked(apiClient.get).mock.calls.some(([, config]) => {
+      const params = paramsOf(config);
+      return params?.q === 'beta' && params?.view === 'shared';
+    })).toBe(true), { timeout: 1000 });
     await act(async () => {
       resolveB({ data: [{ id: 'b', type: 'SERVER', title: 'Catalog B', subtitle: '', matchReason: '' }] });
     });
