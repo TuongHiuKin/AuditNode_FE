@@ -1,4 +1,5 @@
 import { API_ENDPOINTS } from "@/config/endpoints";
+import { fetchAllPages } from "@/shared/api/pagedList";
 import apiClient from "@/shared/api/client";
 import type {
   ApplicationFilters,
@@ -12,8 +13,9 @@ import { isNonEmptyIdentifier } from "@/shared/api/applicationTypes";
 export const ApplicationService = {
   async getApplications(filters: ApplicationFilters = {}): Promise<ApplicationResponse[]> {
     const params = compactFilters(filters);
-    const response = await apiClient.get(API_ENDPOINTS.APPLICATIONS.BASE, { params });
-    return unwrapList<ApplicationResponse>(response.data);
+    // Walk every page: the API defaults to 25 rows, so one request returns a fraction of the
+    // catalog and callers silently show an incomplete list.
+    return fetchAllPages<ApplicationResponse>(apiClient, API_ENDPOINTS.APPLICATIONS.BASE, { params });
   },
 
   async getApplication(applicationId: string): Promise<ApplicationResponse> {

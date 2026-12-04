@@ -1,5 +1,6 @@
 import apiClient, { Schemas } from "@/shared/api/client";
 import { API_ENDPOINTS } from "@/config/endpoints";
+import { fetchAllPages } from "@/shared/api/pagedList";
 import { buildRepeatedIdParams, type ServerExportRecord } from "@/shared/utils/inventoryExport";
 
 export type ServerWritePayload = Omit<Schemas["CreateServerDto"], "ipAddress" | "labels"> & {
@@ -27,13 +28,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  */
 export const ServerService = {
   /**
-   * Fetches all registered servers.
+   * Fetches all registered servers, walking every page.
    */
   async getServers(): Promise<Schemas["ServerResponseDto"][]> {
-    const response = await apiClient.get<Schemas["ServerResponseDto"][]>(
-      API_ENDPOINTS.SERVERS.BASE
-    );
-    return unwrapList<Schemas["ServerResponseDto"]>(response.data);
+    return fetchAllPages<Schemas["ServerResponseDto"]>(apiClient, API_ENDPOINTS.SERVERS.BASE);
   },
 
   async getServer(serverId: string): Promise<Schemas["ServerResponseDto"]> {

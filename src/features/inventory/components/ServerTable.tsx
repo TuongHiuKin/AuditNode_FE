@@ -71,14 +71,17 @@ export function ServerTable({
 }) {
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState("");
-  const [envFilter, setEnvFilter] = useState("Development");
+  // Default to All. Starting on a single environment hides every server recorded under a
+  // different one, and the empty table reads as "you have no servers" rather than "this filter
+  // is excluding them".
+  const [envFilter, setEnvFilter] = useState("All");
   const [datacenterFilter, setDatacenterFilter] = useState("ALL");
   const [selectedLabelKeys, setSelectedLabelKeys] = useState<string[]>([]);
   const navigate = useNavigate();
   const { view } = useCatalogAccess();
   const canManageSystem = view === "mine";
 
-  const { data: servers = [], isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useServers();
+  const { data: servers = [], isLoading, isError: isLoadError, hasNextPage, fetchNextPage, isFetchingNextPage } = useServers();
   const { data: datacenters = [] } = useDatacenters();
   
   const LAST_DC_KEY = "auditnode_last_datacenter";
@@ -258,7 +261,16 @@ export function ServerTable({
                 {filteredServers.length === 0 ? (
                   <tr>
                     <td colSpan={isSelectionMode ? 6 : 5} className="px-6 py-12 text-center text-sm text-muted-foreground italic">
-                      {searchQuery ? "No servers match your search." : "No servers found. Check your backend connection."}
+                      {/*
+                        Three distinct situations, three messages. Reporting "check your backend
+                        connection" when the truth is "a filter is excluding everything" sends
+                        people debugging the wrong thing.
+                      */}
+                      {isLoadError
+                        ? "Could not load servers. The server may be unreachable."
+                        : servers.length > 0
+                          ? "No servers match the current filters."
+                          : "No servers recorded yet."}
                     </td>
                   </tr>
                 ) : (

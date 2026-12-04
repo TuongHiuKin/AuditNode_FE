@@ -12,8 +12,11 @@ describe("ApplicationService Phase 6 contract", () => {
   it("passes supported label filters to the canonical list endpoint", async () => {
     vi.mocked(apiClient.get).mockResolvedValue({ data: [] });
     await ApplicationService.getApplications({ labelKey: "ENV", labelValue: "PROD" });
+    // The request now also carries the page size, because the list is walked page by page
+    // instead of trusting a single default-sized response.
     expect(apiClient.get).toHaveBeenCalledWith("/api/v1/applications", {
-      params: { labelKey: "ENV", labelValue: "PROD" },
+      params: { labelKey: "ENV", labelValue: "PROD", limit: 100 },
+      signal: undefined,
     });
   });
 
