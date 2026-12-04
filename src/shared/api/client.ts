@@ -6,6 +6,7 @@ import axios, {
 } from "axios";
 import { toast } from "sonner";
 import { clearClientSession, getAccessToken, setAccessToken } from "@/shared/auth/authStore";
+import { withRefreshLock } from "@/shared/auth/refreshLock";
 import { invalidateSharedCatalog } from "@/shared/catalog/catalogCache";
 import { paths } from "@/shared/api/v1-contract";
 
@@ -101,12 +102,14 @@ apiClient.interceptors.response.use(
 
 function refreshAccessToken() {
   if (!refreshInFlight) {
-    refreshInFlight = apiClient
-      .post<RefreshResponse>(
+    // Queued inside a Web Lock so a second tab cannot replay a token this tab is spending.
+    refreshInFlight = withRefreshLock(() =>
+      apiClient.post<RefreshResponse>(
         "/api/v1/auth/refresh",
         undefined,
         { withCredentials: true, skipAuthRefresh: true },
-      )
+      ),
+    )
       .then((response) => {
         setAccessToken(response.data.accessToken);
         return response.data.accessToken;
