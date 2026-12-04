@@ -12,7 +12,9 @@ export interface LabelGrant {
   sharesAllOwnerResources?: boolean;
   warningCode?: string | null;
 }
-export interface ShareOptionUser { id: string; username: string; email?: string | null; }
+/// The API deliberately does not return the address: it identifies the person to share with,
+/// but echoing it back would confirm which accounts exist.
+export interface ShareOptionUser { id: string; username: string; }
 export interface ShareOptions { users: ShareOptionUser[]; sharesAllOwnerResources: boolean; warningCode?: string | null; }
 export interface CreateGrantRequest { granteeUserId: string; permission: GrantPermission; expiresAt: string | null; }
 export interface CreatedShareLink { grantId: string; token: string; expiresAt: string; version: number; sharesAllOwnerResources: boolean; warningCode?: string | null; }
