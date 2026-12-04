@@ -24,6 +24,11 @@ RUN rm -rf /usr/share/nginx/html/*
 # Copy compiled assets from builder stage
 COPY --from=builder /app/dist /usr/share/nginx/html
 
+# The server block is ours, not the image default: it carries the deep-link fallback and the
+# Content-Security-Policy. Installed as a template so the nginx entrypoint substitutes API_ORIGIN
+# from the environment at start-up.
+COPY nginx.conf /etc/nginx/templates/default.conf.template
+
 EXPOSE 80
 
 CMD ["nginx", "-g", "daemon off;"]
