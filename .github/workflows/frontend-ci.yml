@@ -62,6 +62,14 @@ jobs:
           set -o pipefail
           npm run build 2>&1 | tee artifacts/logs/build.log
 
+      # A high or critical advisory in a shipped dependency is a release blocker, and the only way
+      # it stays visible is if something fails when one appears. --audit-level=high deliberately
+      # ignores the moderate noise inside test tooling, which cannot be fixed without changing the
+      # runner itself.
+      - name: Fail on high or critical dependency advisories
+        shell: bash
+        run: npm audit --audit-level=high
+
       - name: Verify Sonar configuration
         if: vars.SONAR_ENABLED == 'true'
         shell: bash
