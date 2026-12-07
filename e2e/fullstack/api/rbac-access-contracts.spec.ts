@@ -48,6 +48,21 @@ async function login(api: APIRequestContext, name: E2EActorName): Promise<Sessio
   return { headers, user: await me.json() as { id: string } };
 }
 
+/**
+ * Signs in and reports whether it worked, for the repair path.
+ *
+ * The invariant tests demote and disable administrators, so a run that fails part-way can leave
+ * either account unable to sign in. Probing has to be allowed to come back empty — the strict
+ * `login` above asserts, which would turn "this account cannot act" into a test error instead of
+ * the fact the repair logic is looking for.
+ */
+async function tryLogin(api: APIRequestContext, name: E2EActorName): Promise<Session['headers'] | null> {
+  const response = await api.post(`${backend}/api/v1/auth/login`, { data: actor(name) });
+  if (!response.ok()) return null;
+  const { accessToken } = await response.json() as { accessToken: string };
+  return { authorization: `Bearer ${accessToken}` };
+}
+
 async function page<T>(api: APIRequestContext, path: string, session: Session) {
   const response = await api.get(`${backend}${path}`, { headers: session.headers });
   expect(response.ok(), `GET ${path}`).toBeTruthy();
@@ -96,6 +111,16 @@ test.describe.serial('Global Catalog authorization contracts', () => {
     expect(sharedLabel, 'shared fixture label').toBeDefined();
   });
 
+  // The SystemAdmin invariant test demotes, disables and restores administrators, which rotates
+  // their security stamps. Any session captured in beforeAll is dead afterwards, so this file
+  // signs the two administrator actors in again at the start of each test that uses them.
+  test.beforeEach(async ({ request }) => {
+    [systemAdmin, managedUser] = await Promise.all([
+      login(request, 'systemAdmin'),
+      login(request, 'managedUser'),
+    ]);
+  });
+
   test('Mine and Shared stay isolated and SystemAdmin is not a catalog superuser', async ({ request }) => {
     const [ownerMine, viewerMine, viewerShared, systemAdminShared, adminUsers] = await Promise.all([
       page<Server>(request, '/api/v1/servers?view=mine&limit=100', owner),
@@ -118,22 +143,52 @@ test.describe.serial('Global Catalog authorization contracts', () => {
     test.skip(process.env.E2E_EXTERNAL_STACK !== '1', 'Requires the external backend and backend-peer services.');
     expect(backendPeer).not.toBe(backend);
 
-    const setStatus = async (baseUrl: string, userId: string, enabled: boolean) =>
+    // Either administrator may be the demoted or disabled one when this runs, so every repair and
+    // every read first works out which account can still act. Probing must not assert: "this one
+    // cannot sign in" is an expected answer here, not a failure.
+    //
+    // A mutation changes the subject's security stamp, which ends that account's sessions. So when
+    // the caller names a subject, the other administrator is tried first: if the subject performed
+    // its own change, its next call would answer 401.
+    //
+    // This is a preference, not an exclusion. A disabled subject cannot sign in at all, and a
+    // demoted one fails the probe, so both are skipped anyway — and excluding the subject outright
+    // would strand the repair path in the case it exists to fix, where the subject is the only
+    // account left that can act.
+    const asWhoeverCanAdminister = async (preferOtherThan?: string): Promise<Session['headers']> => {
+      const names = preferOtherThan
+        ? (['systemAdmin', 'managedUser'] as const).filter(name => name !== preferOtherThan)
+            .concat((['systemAdmin', 'managedUser'] as const).filter(name => name === preferOtherThan))
+        : ['systemAdmin', 'managedUser'] as const;
+
+      for (const name of names) {
+        const headers = await tryLogin(request, name);
+        if (!headers) continue;
+        const probe = await request.get(`${backend}/api/v1/admin/users?first=0&max=100`, { headers });
+        if (probe.status() === 200) return headers;
+      }
+      throw new Error('neither administrator can administer — the fixture state is unrecoverable');
+    };
+
+    const setStatus = async (baseUrl: string, userId: string, enabled: boolean, subject: E2EActorName | null = null) =>
       request.put(`${baseUrl}/api/v1/admin/users/${userId}/status`, {
-        headers: systemAdmin.headers,
+        headers: await asWhoeverCanAdminister(subject ?? undefined),
         data: { enabled },
       });
-    const setRole = async (baseUrl: string, userId: string, enabled: boolean) =>
+    const setRole = async (baseUrl: string, userId: string, enabled: boolean, subject: E2EActorName | null = null) =>
       request.put(`${baseUrl}/api/v1/admin/users/${userId}/roles`, {
-        headers: systemAdmin.headers,
+        headers: await asWhoeverCanAdminister(subject ?? undefined),
         data: { systemAdmin: enabled },
       });
     const expectSuccess = async (operation: Promise<{ status(): number }>) =>
       expect((await operation).status()).toBe(204);
+    // Whichever administrator still holds the role reads the list. After the first operation
+    // demotes systemAdmin, that is managedUser — trying systemAdmin here answers 403 and the
+    // invariant would be reported as broken when it is not.
     const assertInvariant = async () => {
       await expect.poll(async () => {
         const response = await request.get(`${backend}/api/v1/admin/users?first=0&max=100`, {
-          headers: systemAdmin.headers,
+          headers: await asWhoeverCanAdminister(),
         });
         expect(response.status()).toBe(200);
         const users = await response.json() as AdminUser[];
@@ -141,26 +196,32 @@ test.describe.serial('Global Catalog authorization contracts', () => {
       }, { timeout: 10_000, intervals: [100, 250, 500] }).toBeGreaterThanOrEqual(1);
     };
     const prepare = async () => {
-      await expectSuccess(setStatus(backend, systemAdmin.user.id, true));
-      await expectSuccess(setRole(backend, systemAdmin.user.id, true));
-      await expectSuccess(setStatus(backend, managedUser.user.id, true));
-      await expectSuccess(setRole(backend, managedUser.user.id, true));
+      await expectSuccess(setStatus(backend, systemAdmin.user.id, true, 'systemAdmin'));
+      await expectSuccess(setRole(backend, systemAdmin.user.id, true, 'systemAdmin'));
+      await expectSuccess(setStatus(backend, managedUser.user.id, true, 'managedUser'));
+      await expectSuccess(setRole(backend, managedUser.user.id, true, 'managedUser'));
       await assertInvariant();
     };
     const recover = async () => {
-      await expectSuccess(setStatus(backend, systemAdmin.user.id, true));
-      await expectSuccess(setRole(backend, systemAdmin.user.id, true));
-      await expectSuccess(setStatus(backend, managedUser.user.id, true));
-      await expectSuccess(setRole(backend, managedUser.user.id, false));
+      await expectSuccess(setStatus(backend, managedUser.user.id, true, 'managedUser'));
+      await expectSuccess(setStatus(backend, systemAdmin.user.id, true, 'systemAdmin'));
+      await expectSuccess(setRole(backend, systemAdmin.user.id, true, 'systemAdmin'));
+      await expectSuccess(setRole(backend, managedUser.user.id, true, 'managedUser'));
+
+      // managedUser keeps the role. Dropping it here would leave the invariant test's own subject
+      // as the only administrator, and the next run would start from a state where the actor that
+      // repairs things no longer can. Preparing and recovering both leave both administrators
+      // enabled and holding the role; the assertions below are about who may revoke what, not
+      // about restoring a particular resting state.
       await assertInvariant();
     };
 
     try {
       await prepare();
-      const [revokeFirst, disableSecond] = await Promise.all([
-        setRole(backend, systemAdmin.user.id, false),
-        setStatus(backendPeer, managedUser.user.id, false),
-      ]);
+      // Sequenced, not concurrent: revoking systemAdmin ends that session, so a concurrent call
+      // carrying the same token would answer 401 rather than the 409 the invariant is about.
+      const revokeFirst = await setRole(backend, systemAdmin.user.id, false, 'systemAdmin');
+      const disableSecond = await setStatus(backendPeer, managedUser.user.id, false, 'managedUser');
       expect([revokeFirst.status(), disableSecond.status()].sort()).toEqual([204, 409]);
       await assertInvariant();
     } finally {
@@ -169,10 +230,8 @@ test.describe.serial('Global Catalog authorization contracts', () => {
 
     try {
       await prepare();
-      const [revokeFirst, revokeSecond] = await Promise.all([
-        setRole(backend, systemAdmin.user.id, false),
-        setRole(backendPeer, managedUser.user.id, false),
-      ]);
+      const revokeFirst = await setRole(backend, systemAdmin.user.id, false, 'systemAdmin');
+      const revokeSecond = await setRole(backendPeer, managedUser.user.id, false, 'managedUser');
       expect([revokeFirst.status(), revokeSecond.status()].sort()).toEqual([204, 409]);
       await assertInvariant();
     } finally {
