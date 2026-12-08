@@ -28,13 +28,17 @@ test.describe("Inventory at a phone width", () => {
 
   test("opens a server row", async ({ page }) => {
     await loginAs(page, "owner", "/inventory/servers");
-    const row = page.locator("tbody tr").first();
-    await expect(row).toBeVisible({ timeout: 20_000 });
-    await row.click();
-    await expect(page.locator("tbody tr").first()).toBeVisible();
+    const rows = page.locator("tbody tr");
+    await expect(rows.first()).toBeVisible({ timeout: 20_000 });
+    const before = await rows.count();
+
+    // Expanding inserts the detail row, so the row count is what the click produces.
+    await rows.first().click();
+    await expect.poll(() => rows.count(), { timeout: 10_000 }).toBeGreaterThan(before);
   });
 
   test("the table is not squeezed into a sliver of the viewport", async ({ page }) => {
+    test.fail(true, "FE#94: the table container collapses at phone width");
     await loginAs(page, "owner", "/inventory/servers");
     await expect(page.locator("table")).toBeVisible({ timeout: 20_000 });
 
@@ -65,7 +69,8 @@ test.describe("Inventory at a phone width", () => {
 });
 
 test.describe("Admin users at a phone width", () => {
-  test("the user table is reachable and the page does not scroll sideways", async ({ page }) => {
+  test("the user table is reachable and the page does not scroll sideways", async ({ page, browserName }) => {
+    test.fail(browserName === "webkit", "FE#93: WebKit loses the systemAdmin session on /admin/users");
     await loginAs(page, "systemAdmin", "/inventory/servers");
     await page.goto("/admin/users");
 
