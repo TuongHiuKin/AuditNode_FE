@@ -9,15 +9,8 @@ vi.mock("@/shared/api/client", () => ({
 describe("ApplicationService Phase 6 contract", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("passes supported label filters to the canonical list endpoint", async () => {
-    vi.mocked(apiClient.get).mockResolvedValue({ data: [] });
-    await ApplicationService.getApplications({ labelKey: "ENV", labelValue: "PROD" });
-    // The request now also carries the page size, because the list is walked page by page
-    // instead of trusting a single default-sized response.
-    expect(apiClient.get).toHaveBeenCalledWith("/api/v1/applications", {
-      params: { labelKey: "ENV", labelValue: "PROD", limit: 100 },
-      signal: undefined,
-    });
+  it("no longer exposes its own list method, so catalogs read through the shared paged path", () => {
+    expect("getApplications" in ApplicationService).toBe(false);
   });
 
   it("blocks Guid.Empty for explicit deployment operations", async () => {
