@@ -166,6 +166,24 @@ describe("Phase 7 graph contract", () => {
     expect(state.edges[0]).toEqual(expect.objectContaining({ sourceHandle: "out", targetHandle: "in", edgeType: "floatingSmooth", label: "HTTPS" }));
   });
 
+
+  it("leaves external nodes and their edges out of the saved topology state", () => {
+    // The API types a node id as a Guid, so `external-<guid>` can never be stored there; those
+    // links travel through the dependency sync instead.
+    const nodes: Node[] = [
+      { id: "mapping-3", type: "appNode", position: { x: 0, y: 0 }, data: { app: { appId: "app-2", serverId: "server-2", portMappingId: "mapping-3", appName: "Target", portNumber: 443, protocol: "HTTPS", icon: "", techStack: "", ownerId: "" } } },
+      { id: "external-service-1", type: "externalServiceNode", position: { x: 80, y: 0 }, data: { service: { id: "service-1", name: "Stripe", kind: "payment" } } },
+    ];
+    const edges: Edge[] = [
+      { id: "edge-app", source: "mapping-3", target: "mapping-3" },
+      { id: "edge-external", source: "mapping-3", target: "external-service-1" },
+    ];
+
+    const state = toTopologyState(nodes, edges);
+
+    expect(state.nodes.map((node) => node.id)).toEqual(["mapping-3"]);
+    expect(state.edges.map((edge) => edge.id)).toEqual(["edge-app"]);
+  });
   it("restores saved layout by deployment reference and keeps frames", () => {
     const live = mapDependencyGraph(map);
     const restored = restoreTopologyState({
