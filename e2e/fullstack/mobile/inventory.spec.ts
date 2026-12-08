@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import { loginAs } from "../../fixtures/actors";
+import { crossBrowserGaps } from "../../fixtures/cross-browser";
 
 /**
  * The screens that must stay usable at a phone width, and the layout facts that break first.
@@ -70,12 +71,12 @@ test.describe("Inventory at a phone width", () => {
 
 test.describe("Admin users at a phone width", () => {
   test("the user table is reachable and the page does not scroll sideways", async ({ page, browserName }) => {
-    test.fail(browserName === "webkit", "FE#93: WebKit loses the systemAdmin session on /admin/users");
+    test.fail(browserName === "webkit", crossBrowserGaps.mobileAdminUsers);
     await loginAs(page, "systemAdmin", "/inventory/servers");
     await page.goto("/admin/users");
 
-    // Measured on iPhone 14: the systemAdmin session does not survive the trip to this route and
-    // the page comes back as the sign-in screen, so this fails before the layout is measured.
+    // Confirmed cause (FE#93): WebKit will not send the Secure refresh cookie over the http e2e
+    // origin, so the session is gone before the layout can be measured. See fixtures/cross-browser.
     await expect(page.locator("table"), "the admin user table rendered").toBeVisible({ timeout: 20_000 });
   });
 });
