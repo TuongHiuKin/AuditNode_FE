@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { loginAs } from "../../fixtures/actors";
+import { crossBrowserGaps } from "../../fixtures/cross-browser";
 
 /**
  * Two tabs reloading at once used to race on the same refresh cookie. Only one exchange can
@@ -8,7 +9,8 @@ import { loginAs } from "../../fixtures/actors";
  * a Web Lock; this test is the browser-level proof that queuing works.
  */
 test.describe("Concurrent session restore", () => {
-  test("two tabs reloading together both stay signed in", async ({ page, context }) => {
+  test("two tabs reloading together both stay signed in", async ({ page, context, browserName }) => {
+    test.skip(browserName === "webkit", crossBrowserGaps.concurrentSessionRestore);
     await loginAs(page, "owner");
 
     const second = await context.newPage();

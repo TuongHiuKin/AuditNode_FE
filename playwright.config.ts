@@ -8,6 +8,17 @@ const remoteTarget = process.env.E2E_EXTERNAL_STACK === '1'
   || process.env.E2E_SKIP_WEBSERVER === '1'
   || !!process.env.E2E_STAGING_FRONTEND_URL
   || !!process.env.E2E_PRODUCTION_FRONTEND_URL;
+const desktopFirefox = { ...devices['Desktop Firefox'] };
+const desktopWebkit = { ...devices['Desktop Safari'] };
+
+/**
+ * Firefox and WebKit cost minutes, so they run where a pull request is not waiting on them: a
+ * push to main, a manual dispatch, or the nightly schedule. `E2E_BROWSERS=all` forces them.
+ */
+const crossBrowser = process.env.E2E_BROWSERS === 'all'
+  || process.env.GITHUB_EVENT_NAME === 'schedule'
+  || process.env.GITHUB_EVENT_NAME === 'workflow_dispatch'
+  || (process.env.GITHUB_EVENT_NAME === 'push' && process.env.GITHUB_REF === 'refs/heads/main');
 
 export default defineConfig({
   testDir: './e2e',
@@ -56,6 +67,15 @@ export default defineConfig({
       retries: process.env.CI ? 1 : 0,
       use: { ...desktopChrome, baseURL: stagingBaseURL },
     },
+    // The same specs, other engines. Skipped on pull requests so the gate stays fast.
+    ...(crossBrowser
+      ? [
+          { name: "fullstack-firefox", testMatch: "fullstack/**/*.spec.ts", use: desktopFirefox },
+          { name: "fullstack-webkit", testMatch: "fullstack/**/*.spec.ts", use: desktopWebkit },
+          { name: "mocked-firefox", testMatch: "mocked/**/*.spec.ts", use: desktopFirefox },
+          { name: "mocked-webkit", testMatch: "mocked/**/*.spec.ts", use: desktopWebkit },
+        ]
+      : []),
     {
       name: 'smoke-production',
       testMatch: 'smoke/production.spec.ts',

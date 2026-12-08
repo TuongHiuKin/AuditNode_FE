@@ -1,5 +1,6 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { actor, loginAs } from "../../fixtures/actors";
+import { crossBrowserGaps } from "../../fixtures/cross-browser";
 
 const backend = process.env.E2E_BACKEND_URL ?? "http://localhost:15000";
 
@@ -30,7 +31,8 @@ test.describe("Administration console", () => {
     await expect(page.getByRole("link", { name: /^users$/i })).toHaveCount(0);
   });
 
-  test("the admin user page shows the catalog read-only and a sharing tab", async ({ page, request }) => {
+  test("the admin user page shows the catalog read-only and a sharing tab", async ({ page, request, browserName }) => {
+    test.skip(browserName === "webkit", crossBrowserGaps.adminUserHeading);
     const adminHeaders = await token(request, "systemAdmin");
     const ownerHeaders = await token(request, "owner");
     const me = await request.get(`${backend}/api/v1/auth/me`, { headers: ownerHeaders });
