@@ -26,6 +26,16 @@ export function buildRepeatedIdParams(ids: readonly string[]): URLSearchParams {
   return params;
 }
 
+/**
+ * Query parameters for a selective export. The API reads repeated `ids` keys, so the
+ * `URLSearchParams` goes to the client as-is instead of being spread into a plain object.
+ */
+export function buildExportParams(ids: readonly string[], view: string): URLSearchParams {
+  const params = buildRepeatedIdParams(ids);
+  params.set("view", view);
+  return params;
+}
+
 export function unwrapExportList<T>(payload: unknown): T[] {
   if (Array.isArray(payload)) return payload as T[];
   if (isRecord(payload) && Array.isArray(payload.data)) return payload.data as T[];
