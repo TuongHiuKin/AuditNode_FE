@@ -9,7 +9,7 @@ import apiClient from "@/shared/api/client";
 import { useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
 import type { ApplicationResponse } from "@/shared/api/applicationTypes";
 import {
-  buildRepeatedIdParams,
+  buildExportParams,
   mapApplicationExportRows,
   mapServerExportRows,
   selectExportColumns,
@@ -177,7 +177,7 @@ export function InventoryLayout() {
       // Step 3: API Fetch (Bulk fetch with specific IDs and /export endpoint)
       const baseEndpoint = currentTab.type === "servers" ? "/api/v1/servers" : "/api/v1/applications";
       const response = await apiClient.get<unknown>(`${baseEndpoint}/export`, {
-        params: { ...buildRepeatedIdParams(selectedIds), view },
+        params: buildExportParams(selectedIds, view),
         catalogRequest: true,
         catalogView: view,
       });
