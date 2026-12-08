@@ -47,4 +47,10 @@ describe("ServerService canonical CRUD contract", () => {
     expect(apiClient.get).toHaveBeenCalledWith("/api/v1/servers/export", expect.any(Object));
     expect((config?.params as URLSearchParams).toString()).toBe("ids=srv-1&ids=srv-2");
   });
+
+  it("reads rows from an items envelope, not only from a bare array or data", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: { items: [{ id: "app-1" }], nextCursor: null } });
+
+    await expect(ServerService.getDeployedApps("srv-1")).resolves.toEqual([{ id: "app-1" }]);
+  });
 });

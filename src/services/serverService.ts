@@ -1,18 +1,12 @@
 import apiClient, { Schemas } from "@/shared/api/client";
 import { API_ENDPOINTS } from "@/config/endpoints";
-import { fetchAllPages } from "@/shared/api/pagedList";
+import { fetchAllPages, unwrapList } from "@/shared/api/pagedList";
 import { buildRepeatedIdParams, type ServerExportRecord } from "@/shared/utils/inventoryExport";
 
 export type ServerWritePayload = Omit<Schemas["CreateServerDto"], "ipAddress" | "labels"> & {
   ipAddress: string;
   labels?: Schemas["LabelDto"][] | null;
 };
-
-function unwrapList<T>(payload: unknown): T[] {
-  if (Array.isArray(payload)) return payload as T[];
-  if (isRecord(payload) && Array.isArray(payload.data)) return payload.data as T[];
-  return [];
-}
 
 function unwrapObject<T>(payload: unknown): T {
   const value = isRecord(payload) && isRecord(payload.data) ? payload.data : payload;
