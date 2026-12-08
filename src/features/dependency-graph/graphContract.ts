@@ -529,5 +529,26 @@ export function restoreTopologyState(
       reconnectable: saved.edgeType !== "restricted",
     }];
   });
+  // External service nodes are deliberately not part of the saved topology state (their ids are
+  // not GUIDs the API accepts). Restoring only the saved state would therefore drop every
+  // external service on the first load after any save, so their live nodes and edges are merged
+  // back in afterwards, keeping the position the projection computed for them.
+  const restoredIds = new Set(nodes.map((node) => node.id));
+  const externalNodes = liveGraph.nodes.filter(
+    (node) => node.type === "externalServiceNode" && !restoredIds.has(node.id),
+  );
+  if (externalNodes.length > 0) {
+    const externalIds = new Set(externalNodes.map((node) => node.id));
+    const mergedNodes = [...nodes, ...externalNodes];
+    const mergedIds = new Set(mergedNodes.map((node) => node.id));
+    const keptEdgeIds = new Set(edges.map((edge) => edge.id));
+    const externalEdges = liveGraph.edges.filter(
+      (edge) => !keptEdgeIds.has(edge.id) &&
+        (externalIds.has(edge.source) || externalIds.has(edge.target)) &&
+        mergedIds.has(edge.source) && mergedIds.has(edge.target),
+    );
+    return { nodes: mergedNodes, edges: [...edges, ...externalEdges] };
+  }
+
   return { nodes, edges: state.edges.length > 0 ? edges : liveGraph.edges };
 }
