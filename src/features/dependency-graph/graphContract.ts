@@ -529,5 +529,31 @@ export function restoreTopologyState(
       reconnectable: saved.edgeType !== "restricted",
     }];
   });
-  return { nodes, edges: state.edges.length > 0 ? edges : liveGraph.edges };
+  // External service nodes are deliberately not part of the saved topology state (their ids are
+  // not GUIDs the API accepts). Restoring only the saved state would therefore drop every
+  // external service on the first load after any save, so their live nodes and edges are merged
+  // back in afterwards, keeping the position the projection computed for them.
+  //
+  // The base edge set is the one both paths must agree on: the saved edges when the state has
+  // any, otherwise the live ones. Computing it once means adding an external node cannot be what
+  // drops the internal live edges of a state that only stored nodes.
+  const baseEdges = state.edges.length > 0 ? edges : liveGraph.edges;
+  const restoredIds = new Set(nodes.map((node) => node.id));
+  const externalNodes = liveGraph.nodes.filter(
+    (node) => node.type === "externalServiceNode" && !restoredIds.has(node.id),
+  );
+  if (externalNodes.length > 0) {
+    const externalIds = new Set(externalNodes.map((node) => node.id));
+    const mergedNodes = [...nodes, ...externalNodes];
+    const mergedIds = new Set(mergedNodes.map((node) => node.id));
+    const keptEdgeIds = new Set(baseEdges.map((edge) => edge.id));
+    const externalEdges = liveGraph.edges.filter(
+      (edge) => !keptEdgeIds.has(edge.id) &&
+        (externalIds.has(edge.source) || externalIds.has(edge.target)) &&
+        mergedIds.has(edge.source) && mergedIds.has(edge.target),
+    );
+    return { nodes: mergedNodes, edges: [...baseEdges, ...externalEdges] };
+  }
+
+  return { nodes, edges: baseEdges };
 }
