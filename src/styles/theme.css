@@ -23,7 +23,7 @@
 
   /* ── Text hierarchy ── */
   --foreground:          oklch(0.94 0.005 260);  /* #e8e9ec — primary text */
-  --muted-foreground:    oklch(0.60 0.015 255);  /* #7b8298 — secondary/muted text */
+  --muted-foreground:    oklch(0.68 0.015 255);  /* #9299a2 — secondary/muted text */
 
   /* ── Semantic status ── */
   --success:    oklch(0.72 0.18 155);   /* #2dd4a0 — healthy, online, pass */
