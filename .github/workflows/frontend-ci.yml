@@ -70,6 +70,27 @@ jobs:
         shell: bash
         run: npm audit --audit-level=high
 
+      # The production image is the only artifact whose nginx configuration is what users actually
+      # get. `npm run build` proves the bundle compiles; it says nothing about the headers attached
+      # to it. nginx drops a server-level add_header set the moment a location declares one of its
+      # own, and every SPA route falls back to index.html — so this runs the real image and checks
+      # the routes, not the config file.
+      - name: Build the production image
+        shell: bash
+        run: docker build -t auditnode-frontend:ci .
+
+      - name: Serve the image and check its security headers
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run -d --name frontend-headers -e API_ORIGIN= -p 127.0.0.1:8080:80 auditnode-frontend:ci
+          trap 'docker logs frontend-headers || true; docker rm -f frontend-headers' EXIT
+          for _ in $(seq 1 40); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8080/; then break; fi
+            sleep 1
+          done
+          node scripts/check-security-headers.mjs http://127.0.0.1:8080
+
       - name: Verify Sonar configuration
         if: vars.SONAR_ENABLED == 'true'
         shell: bash
