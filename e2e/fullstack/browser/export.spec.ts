@@ -16,7 +16,8 @@ const formulaIp = `10.7.${stamp % 200}.3`;
  * quote is a literal one. The exporter only quotes when it has to, so splitting on commas would
  * misread the formula row.
  */
-function csvRows(content: string): string[][] {
+function csvRows(raw: string): string[][] {
+  const content = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
   const rows: string[][] = [];
   let row: string[] = [];
   let field = "";
