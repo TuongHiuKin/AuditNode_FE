@@ -91,7 +91,7 @@ function TopologyContent() {
           />
           
           <div className="text-[10px] font-bold text-muted-foreground bg-surface/50 px-3 h-[34px] rounded-lg border border-border uppercase tracking-widest flex items-center gap-2 font-label">
-            <Network size={14} className="text-primary" />
+            <Network size={14} className="text-primary-strong" />
             Total Assets: {countUniqueTopologyServers(nodes)}
           </div>
         </div>

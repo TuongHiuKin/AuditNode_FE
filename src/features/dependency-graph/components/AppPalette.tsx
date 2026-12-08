@@ -17,7 +17,7 @@ export function AppPalette({ availableApps, availableExternalServices = [], isLo
       <div className="p-4 border-b border-border bg-background flex items-center justify-between">
         <div>
           <h2 className="text-sm font-bold text-foreground flex items-center gap-2 font-display uppercase tracking-tight">
-            <Workflow size={16} className="text-primary" /> App Palette
+            <Workflow size={16} className="text-primary-strong" /> App Palette
           </h2>
           <p className="text-[10px] text-muted-foreground mt-1 font-label uppercase">Drag apps onto the canvas.</p>
         </div>
@@ -31,7 +31,7 @@ export function AppPalette({ availableApps, availableExternalServices = [], isLo
           </button>
         )}
       </div>
-      <div className="p-3 space-y-2 overflow-y-auto flex-1">
+      <div tabIndex={0} role="group" aria-label="Palette items" className="p-3 space-y-2 overflow-y-auto flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
         {isLoading ? (
           <div className="flex flex-col gap-2 animate-pulse">
             {[...Array(4)].map((_, i) => (
@@ -86,7 +86,7 @@ export function AppPalette({ availableApps, availableExternalServices = [], isLo
                 title={service.provider ?? undefined}
                 className={`flex items-center gap-3 rounded-lg border border-primary/30 bg-primary/5 p-2.5 transition-colors ${readOnly ? "cursor-not-allowed opacity-60" : "cursor-grab hover:border-primary/60"}`}
               >
-                <Globe size={16} className="shrink-0 text-primary" />
+                <Globe size={16} className="shrink-0 text-primary-strong" />
                 <span className="flex-1 truncate">
                   <span className="block truncate text-sm font-medium text-foreground">{service.name}</span>
                   <span className="block truncate text-[10px] text-muted-foreground">

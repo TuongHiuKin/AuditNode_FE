@@ -243,7 +243,7 @@ export function InventoryLayout() {
           {isSelectionMode ? (
             <div className="flex items-center gap-4 bg-primary/5 border border-primary/20 px-4 py-1.5 rounded-xl animate-in slide-in-from-right-4 duration-300">
               <div className="flex flex-col">
-                <p className="text-[10px] text-primary font-bold uppercase tracking-widest leading-none mb-0.5 font-label">Export Selection Mode</p>
+                <p className="text-[10px] text-primary-strong font-bold uppercase tracking-widest leading-none mb-0.5 font-label">Export Selection Mode</p>
                 <p className="text-sm font-semibold text-foreground">
                   {selectedIds.length === 0 ? "Select rows to export..." : `${selectedIds.length} entities selected`}
                 </p>
@@ -313,7 +313,7 @@ export function InventoryLayout() {
                           onClick={() => enableSelectionMode("csv")}
                           className="flex items-center w-full text-left px-4 py-3 hover:bg-background text-sm text-foreground transition-colors"
                         >
-                          <FileText size={15} className="mr-3 text-primary" />
+                          <FileText size={15} className="mr-3 text-primary-strong" />
                           Selective Raw Data (.csv)
                         </button>
                       </div>

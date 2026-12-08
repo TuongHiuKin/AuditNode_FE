@@ -165,4 +165,30 @@ describe("MigrationDrawer", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Please select a deployment to migrate"));
     expect(apiClient.put).not.toHaveBeenCalled();
   });
+
+  it("gives the icon-only close button an accessible name", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: [] } as never);
+    render(
+      <MigrationDrawer
+        applicationId="app-1"
+        onClose={vi.fn()}
+        onApplicationsUpdated={vi.fn()}
+        onServersUpdated={vi.fn()}
+      />,
+    );
+    expect(await screen.findByRole("button", { name: "Close details" })).toBeInTheDocument();
+  });
+
+  it("names the server select through an associated label", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: [{ id: "srv-1", hostname: "server-01", ipAddress: "192.168.1.1" }] } as never);
+    render(
+      <MigrationDrawer
+        applicationId="app-1"
+        onClose={vi.fn()}
+        onApplicationsUpdated={vi.fn()}
+        onServersUpdated={vi.fn()}
+      />,
+    );
+    expect(await screen.findByLabelText("Target Server")).toBeInTheDocument();
+  });
 });

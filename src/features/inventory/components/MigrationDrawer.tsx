@@ -128,7 +128,7 @@ export function MigrationDrawer({
       >
         <div className="flex items-center justify-between p-6 border-b border-border shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-primary/10 rounded-lg text-primary">
+            <div className="p-2 bg-primary/10 rounded-lg text-primary-strong">
               <MoveHorizontal size={24} />
             </div>
             <div>
@@ -138,7 +138,7 @@ export function MigrationDrawer({
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-surface-hover rounded-full text-muted-foreground hover:text-foreground transition-colors">
+          <button onClick={onClose} aria-label="Close details" className="p-2 hover:bg-surface-hover rounded-full text-muted-foreground hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
@@ -158,7 +158,7 @@ export function MigrationDrawer({
                         name="migrationDeployment"
                         checked={selectedMappingId === deployment.portMappingId}
                         onChange={() => selectDeployment(deployment)}
-                        className="h-4 w-4 border-border bg-surface text-primary focus:ring-primary"
+                        className="h-4 w-4 border-border bg-surface text-primary-strong focus:ring-primary"
                       />
                       <span>{deployment.hostname} ({deployment.ipAddress}) - Port {deployment.portNumber}</span>
                     </label>
@@ -166,10 +166,11 @@ export function MigrationDrawer({
                 </fieldset>
               )}
               <div>
-                <label className="block text-xs font-bold text-foreground uppercase mb-2 tracking-widest font-label">Target Server</label>
+                <label htmlFor="migration-serverId" className="block text-xs font-bold text-foreground uppercase mb-2 tracking-widest font-label">Target Server</label>
                 <div className="relative">
                   <select 
                     {...register("serverId")}
+                    id="migration-serverId"
                     disabled={loadingServers}
                     className="w-full bg-surface border border-border rounded-lg p-3 text-sm text-foreground focus:ring-1 focus:ring-primary outline-none appearance-none cursor-pointer disabled:opacity-50"
                   >
@@ -197,7 +198,7 @@ export function MigrationDrawer({
             </div>
 
             <div className="bg-primary/5 border border-primary/15 rounded-lg p-4">
-              <p className="text-xs text-primary/80 leading-relaxed">
+              <p className="text-xs text-primary-strong/80 leading-relaxed">
                 <span className="font-bold">Note:</span> Updating the server binding or port will automatically reposition this application on the Topology Map and recalculate its connected network flows.
               </p>
             </div>

@@ -10,7 +10,7 @@ export function ServerNode({ data, selected }: any) {
     >
       <div className="absolute -top-7 left-2 flex items-center gap-2">
         <ServerIcon size={14} className="text-secondary" />
-        <span className="text-sm font-bold text-primary font-display">{data.server.hostname}</span>
+        <span className="text-sm font-bold text-primary-strong font-display">{data.server.hostname}</span>
         <span className="text-[10px] font-mono text-secondary bg-background px-1.5 py-0.5 rounded border border-[#1e293b] uppercase">
           {data.server.ipAddress}
         </span>

@@ -73,7 +73,7 @@ export function Topbar() {
         {labels.hasNextPage && <button type="button" onClick={() => void labels.fetchNextPage()} disabled={labels.isFetchingNextPage} className="h-[34px] rounded-lg border border-border bg-surface px-3 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">
           {labels.isFetchingNextPage ? "Loading…" : "Load more filters"}
         </button>}
-        {manageableLabels.length > 0 && <button onClick={() => setShareOpen(true)} className="flex h-[34px] items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 text-xs font-semibold text-primary hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Share2 size={14} />Share label</button>}
+        {manageableLabels.length > 0 && <button onClick={() => setShareOpen(true)} className="flex h-[34px] items-center gap-2 rounded-lg border border-primary/30 bg-primary/10 px-3 text-xs font-semibold text-primary-strong hover:bg-primary/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"><Share2 size={14} />Share label</button>}
         <MineSharedSwitch />
       </div>
     </header>

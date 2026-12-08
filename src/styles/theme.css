@@ -4,7 +4,7 @@
    ============================================================================
    color-scheme: dark
    Fonts: Sora (headings), Manrope (body), JetBrains Mono (tech data)
-   Primary accent: Rose/Red #e5435f (high-risk/active states only)
+   Primary accent: Rose/Red #c33951 (high-risk/active states only; AA on white text)
    ============================================================================ */
 
 @custom-variant dark (&:is(.dark *));
@@ -23,15 +23,19 @@
 
   /* ── Text hierarchy ── */
   --foreground:          oklch(0.94 0.005 260);  /* #e8e9ec — primary text */
-  --muted-foreground:    oklch(0.60 0.015 255);  /* #7b8298 — secondary/muted text */
+  --muted-foreground:    oklch(0.68 0.015 255);  /* #9299a2 — secondary/muted text */
 
   /* ── Semantic status ── */
   --success:    oklch(0.72 0.18 155);   /* #2dd4a0 — healthy, online, pass */
   --warning:    oklch(0.80 0.16 85);    /* #eab308 — caution, degraded */
   --danger:     oklch(0.62 0.22 25);    /* #e5435f — critical, error, destructive */
-
-  /* ── Accent / Primary (Rose) ── */
-  --primary:    #e5435f;
+  /* ── Accent / Primary (Rose) ──
+     Two roles, because one rose cannot do both at AA:
+       --primary          a FILL (button/card background) that white text sits on: #c33951 → 4.91:1
+       --primary-strong   the same hue as TEXT/icons on the dark canvas:        #ff5a80 → 6.37:1
+     The original #e5435f failed both (3.73:1 under white text, 3.86:1 as text). */
+  --primary:        #c33951;
+  --primary-strong: #ff5a80;
 
   /* ── Borders & dividers ── */
   --border:     oklch(0.25 0.015 258);  /* #262d42 — subtle structural borders */
@@ -106,6 +110,7 @@
 
   /* ── Colors: Accent / Primary ── */
   --color-primary:            var(--primary);
+  --color-primary-strong:     var(--primary-strong);
   --color-primary-foreground: var(--primary-foreground);
 
   /* ── Colors: Borders ── */

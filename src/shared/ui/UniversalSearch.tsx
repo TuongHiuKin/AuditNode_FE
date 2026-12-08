@@ -133,7 +133,7 @@ const UniversalSearch: React.FC<UniversalSearchProps> = ({
           {isLoading ? (
             <Loader2 className="w-4 h-4 text-muted-foreground animate-spin" />
           ) : (
-            <Search className="w-4 h-4 text-muted-foreground group-focus-within:text-primary transition-colors" />
+            <Search className="w-4 h-4 text-muted-foreground group-focus-within:text-primary-strong transition-colors" />
           )}
         </div>
         <input
@@ -171,7 +171,7 @@ const UniversalSearch: React.FC<UniversalSearchProps> = ({
                     className={cn(
                       'text-[10px] px-1.5 py-0 uppercase font-bold border font-label',
                       result.type === 'SERVER'
-                        ? 'border-primary/30 text-primary bg-primary/10'
+                        ? 'border-primary/30 text-primary-strong bg-primary/10'
                         : 'border-success/30 text-success bg-success/10'
                     )}
                   >

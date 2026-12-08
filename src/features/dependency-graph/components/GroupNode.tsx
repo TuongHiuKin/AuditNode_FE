@@ -49,7 +49,7 @@ const GroupNode = ({ id, data, selected }: NodeProps<any>) => {
 
       {/* Header Label */}
       <div className="absolute -top-3 left-4 px-2 py-0.5 bg-background border border-border rounded flex items-center gap-2 z-10">
-        <Briefcase size={12} className="text-primary" />
+        <Briefcase size={12} className="text-primary-strong" />
         <span className="text-[10px] font-label font-bold text-foreground uppercase tracking-widest">
           {label}
         </span>

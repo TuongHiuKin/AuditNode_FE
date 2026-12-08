@@ -42,7 +42,7 @@ export function AdminUsers() {
   return (
     <main className="flex h-full flex-col gap-5 overflow-auto bg-background p-8">
       <header>
-        <h1 className="flex items-center gap-2 text-xl font-bold"><Users className="text-primary" />User management</h1>
+        <h1 className="flex items-center gap-2 text-xl font-bold"><Users className="text-primary-strong" />User management</h1>
         <p className="text-sm text-muted-foreground">Manage identities and system administrators.</p>
       </header>
       <form

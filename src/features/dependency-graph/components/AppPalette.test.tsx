@@ -75,3 +75,11 @@ describe("AppPalette", () => {
     }
   });
 });
+
+describe("AppPalette accessibility", () => {
+  it("makes the scrolling list reachable with the keyboard", () => {
+    render(<AppPalette availableApps={[]} isLoading={false} />);
+    const region = screen.getByRole("group", { name: "Palette items" });
+    expect(region).toHaveAttribute("tabindex", "0");
+  });
+});

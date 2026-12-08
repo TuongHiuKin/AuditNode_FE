@@ -41,7 +41,7 @@ export function AppNode({ data, selected }: NodeProps<AppNodeModel>) {
       </div>
       <div className="h-4 w-px bg-border shrink-0" />
       <div className="flex flex-col shrink-0">
-        <span className="text-[10px] font-label text-primary/90 font-bold tracking-tighter leading-none">{data.app.portNumber}</span>
+        <span className="text-[10px] font-label text-primary-strong/90 font-bold tracking-tighter leading-none">{data.app.portNumber}</span>
         <span className="text-[8px] font-label text-muted-foreground/50 font-bold uppercase tracking-tight leading-none mt-0.5">{data.app.protocol}</span>
       </div>
       <div className="h-4 w-px bg-border shrink-0" />

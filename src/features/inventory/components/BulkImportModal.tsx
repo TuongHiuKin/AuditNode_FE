@@ -392,7 +392,7 @@ export function BulkImportModal({ onClose, onSuccess }: BulkImportModalProps) {
             <div className="p-12 flex flex-col items-center justify-center gap-8">
               {/* Icon + heading */}
               <div className="flex flex-col items-center gap-4 text-center">
-                <div className="w-20 h-20 bg-primary/10 rounded-3xl flex items-center justify-center text-primary ring-1 ring-primary/20">
+                <div className="w-20 h-20 bg-primary/10 rounded-3xl flex items-center justify-center text-primary-strong ring-1 ring-primary/20">
                   <Upload size={32} />
                 </div>
                 <div className="space-y-2 w-80 text-center">

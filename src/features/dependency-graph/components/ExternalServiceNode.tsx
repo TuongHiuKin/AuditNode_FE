@@ -26,7 +26,7 @@ function ExternalServiceNodeComponent({ data, selected }: NodeProps) {
       data-testid="external-service-node"
     >
       <div className="flex items-start gap-2">
-        <Globe size={15} className="mt-0.5 shrink-0 text-primary" />
+        <Globe size={15} className="mt-0.5 shrink-0 text-primary-strong" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-semibold text-foreground">{service.name}</p>
           <p className="truncate text-[10px] uppercase tracking-wide text-muted-foreground">

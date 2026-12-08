@@ -20,7 +20,7 @@ const statusStyles: Record<string, { label: string; dot: string; text: string }>
   active: { label: "Active", dot: "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]", text: "text-emerald-400" },
   inactive: { label: "Inactive", dot: "bg-slate-500", text: "text-slate-400" },
   maintenance: { label: "Maintenance", dot: "bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.5)]", text: "text-amber-400" },
-  warning: { label: "Warning", dot: "bg-primary animate-pulse shadow-[0_0_8px_rgba(229,67,95,0.5)]", text: "text-primary" },
+  warning: { label: "Warning", dot: "bg-primary animate-pulse shadow-[0_0_8px_rgba(195,57,81,0.5)]", text: "text-primary-strong" },
   standby: { label: "Standby", dot: "bg-slate-400", text: "text-slate-300" },
   retired: { label: "Retired", dot: "bg-slate-600", text: "text-slate-500" },
   unknown: { label: "Unknown", dot: "bg-slate-500", text: "text-slate-400" },
@@ -192,7 +192,7 @@ export function ServerTable({
         </>
       ) : (
         <div className="flex items-center gap-2 text-xs text-muted-foreground bg-surface px-3 py-2 rounded-lg border border-border">
-          <span className="font-semibold text-primary">FILTERED VIEW</span>
+          <span className="font-semibold text-primary-strong">FILTERED VIEW</span>
           <span className="opacity-50">|</span>
           <span className="truncate max-w-[150px] font-label">ID: {filterId}</span>
           <button onClick={onClearFilter} className="text-muted-foreground hover:text-foreground ml-1 transition-colors">
@@ -245,7 +245,7 @@ export function ServerTable({
                       >
                         <div className={`px-3 py-2 rounded-md border transition-all duration-200 ${isSelectionMode
                             ? isSelected
-                              ? "bg-primary/20 border-primary text-primary shadow-[0_0_10px_rgba(229,67,95,0.1)]"
+                              ? "bg-primary/20 border-primary text-primary-strong shadow-[0_0_10px_rgba(195,57,81,0.1)]"
                               : "bg-transparent border-transparent hover:bg-surface-hover text-muted-foreground"
                             : "border-transparent"
                           }`}>
@@ -336,7 +336,7 @@ function ServerRowItem({
         <td className="px-6 py-4">
           <div className="flex items-center gap-2 font-mono text-muted-foreground">
             {!isSelectionMode && (
-              <ChevronRight className={`size-3.5 transition-transform ${expanded ? "rotate-90 text-primary" : ""}`} />
+              <ChevronRight className={`size-3.5 transition-transform ${expanded ? "rotate-90 text-primary-strong" : ""}`} />
             )}
             {server.ipAddress}
           </div>
@@ -364,7 +364,7 @@ function ServerRowItem({
 
         <td className="px-6 py-4">
           <span className={`inline-flex px-2 py-0.5 rounded text-[10px] font-label font-bold border tracking-wider ${server.environment === "Production"
-              ? "text-primary bg-primary/10 border-primary/20"
+              ? "text-primary-strong bg-primary/10 border-primary/20"
               : "text-muted-foreground bg-surface-hover border-border"
             }`}>
             {server.environment?.toUpperCase() ?? "UNKNOWN"}
@@ -411,7 +411,7 @@ function ServerRowItem({
                       <tr key={app.id} className="hover:bg-surface-hover transition-colors text-foreground/80">
                         <td className="px-4 py-2 font-label text-[11px] font-bold tracking-tight">{app.appCode}</td>
                         <td className="px-4 py-2 text-sm">{app.appName}</td>
-                        <td className="px-4 py-2 font-label text-[11px] font-bold text-primary tracking-tighter">{app.portNumber}</td>
+                        <td className="px-4 py-2 font-label text-[11px] font-bold text-primary-strong tracking-tighter">{app.portNumber}</td>
                         <td className="px-4 py-2 text-[10px] font-label font-bold text-muted-foreground/70 uppercase">{app.protocol}</td>
                       </tr>
                     ))}

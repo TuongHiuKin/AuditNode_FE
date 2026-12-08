@@ -121,7 +121,7 @@ export function Dropdown({ label, value, options, onChange, onAdd, addLabel }: D
                 className={`
                   w-full text-left px-3 py-2 text-sm font-body transition-colors
                   ${value === option.value
-                    ? "bg-primary/10 text-primary font-medium"
+                    ? "bg-primary/10 text-primary-strong font-medium"
                     : "text-foreground hover:bg-background"
                   }
                 `}
@@ -140,7 +140,7 @@ export function Dropdown({ label, value, options, onChange, onAdd, addLabel }: D
                   setIsOpen(false);
                   onAdd();
                 }}
-                className="w-full text-left px-3 py-2 text-sm font-body font-semibold text-primary hover:bg-primary/10 transition-colors"
+                className="w-full text-left px-3 py-2 text-sm font-body font-semibold text-primary-strong hover:bg-primary/10 transition-colors"
               >
                 + {addLabel}
               </button>

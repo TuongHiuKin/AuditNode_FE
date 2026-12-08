@@ -175,7 +175,7 @@ export function DeleteConfirmationModal({
         <div className="p-6">
           {loadingImpact ? (
             <div className="flex flex-col items-center justify-center py-10 gap-3 text-muted-foreground">
-              <Loader2 size={24} className="animate-spin text-primary" />
+              <Loader2 size={24} className="animate-spin text-primary-strong" />
               <p className="text-[13px]">Analyzing infrastructure impact...</p>
             </div>
           ) : (
@@ -221,7 +221,7 @@ export function DeleteConfirmationModal({
                 </div>
               ) : (
                 <div className="flex gap-3.5 p-4 bg-primary/5 border border-primary/15 rounded-xl">
-                  <Info size={22} className="text-primary shrink-0 mt-0.5" />
+                  <Info size={22} className="text-primary-strong shrink-0 mt-0.5" />
                   <p className="text-[13px] text-foreground/80 leading-relaxed">
                     Are you sure you want to permanently delete{" "}
                     <span className="font-bold text-foreground">{entityName || "this resource"}</span>?

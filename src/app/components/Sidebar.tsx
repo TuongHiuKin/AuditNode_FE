@@ -136,12 +136,12 @@ export function Sidebar() {
             collapsed ? "justify-center" : ""
           }`}
         >
-          <div className="size-9 shrink-0 rounded-lg bg-primary grid place-items-center shadow-[0_0_18px_rgba(229,67,95,0.35)]">
+          <div className="size-9 shrink-0 rounded-lg bg-primary grid place-items-center shadow-[0_0_18px_rgba(195,57,81,0.35)]">
             <Activity className="size-5 text-primary-foreground" />
           </div>
           {!collapsed && (
             <span className="font-display text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
-              Audit<span className="text-primary">Node</span>
+              Audit<span className="text-primary-strong">Node</span>
             </span>
           )}
           {isMobile && (
@@ -177,7 +177,7 @@ export function Sidebar() {
                     title={collapsed ? item.name : undefined}
                     className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
                       isActive
-                        ? "bg-primary/10 text-primary ring-1 ring-primary/20"
+                        ? "bg-primary/10 text-primary-strong ring-1 ring-primary/20"
                         : "text-muted-foreground hover:text-foreground hover:bg-surface-hover"
                     } ${collapsed ? "justify-center" : ""}`}
                   >
@@ -199,7 +199,7 @@ export function Sidebar() {
             setIsProfileOpen((prev) => !prev);
           }}
           data-testid="sidebar-profile-btn"
-          aria-label={username}
+          aria-label={collapsed ? username : undefined}
           title={collapsed ? username : undefined}
           className={`w-full flex items-center ${collapsed ? "justify-center" : "justify-between"} gap-3 rounded-md py-2 hover:bg-surface-hover transition-colors text-left cursor-pointer ${collapsed ? "px-0" : "px-2"}`}
         >

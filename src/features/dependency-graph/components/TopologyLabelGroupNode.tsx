@@ -9,7 +9,7 @@ export const TopologyLabelGroupNode = memo(
     return (
     <div className="pointer-events-none relative size-full rounded-xl border border-dashed border-border bg-surface/30">
       <div className="absolute -top-3 left-4 flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1 shadow-sm">
-        <Tags size={12} className="text-primary" />
+        <Tags size={12} className="text-primary-strong" />
         <span className="font-label text-[10px] font-bold uppercase tracking-widest text-foreground">
           <span className="text-muted-foreground">{data.label.key}:</span>{" "}
           {data.label.value}

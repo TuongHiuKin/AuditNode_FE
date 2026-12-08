@@ -307,7 +307,7 @@ export function EditEntityDrawer({
               {entityType} ID: {entityId?.substring(0, 8)}...
             </p>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-surface-hover rounded-full text-muted-foreground hover:text-foreground transition-colors">
+          <button onClick={onClose} aria-label="Close details" className="p-2 hover:bg-surface-hover rounded-full text-muted-foreground hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
@@ -315,7 +315,7 @@ export function EditEntityDrawer({
         <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
           {loading ? (
             <div className="h-full flex flex-col items-center justify-center text-muted-foreground gap-3">
-              <Loader2 className="animate-spin text-primary" size={32} />
+              <Loader2 className="animate-spin text-primary-strong" size={32} />
               <p className="text-sm font-medium">Synchronizing resource data...</p>
             </div>
           ) : fetchError ? (
@@ -393,7 +393,7 @@ export function EditEntityDrawer({
                   {/* Network Migration Section */}
                   <div className="pt-4 border-t border-border">
                     <div className="flex items-center gap-2 mb-4">
-                      <MoveHorizontal size={14} className="text-primary" />
+                      <MoveHorizontal size={14} className="text-primary-strong" />
                       <h3 className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest font-label">Network Mapping</h3>
                     </div>
                     
@@ -412,7 +412,7 @@ export function EditEntityDrawer({
                                   value={dep.portMappingId}
                                   checked={selectedMappingId === dep.portMappingId}
                                   onChange={() => handleSelectMapping(dep)}
-                                  className="w-4 h-4 text-primary bg-surface border-border focus:ring-primary focus:ring-offset-panel"
+                                  className="w-4 h-4 text-primary-strong bg-surface border-border focus:ring-primary focus:ring-offset-panel"
                                 />
                                 <span className="flex flex-col">
                                   <span className={`font-medium ${selectedMappingId === dep.portMappingId ? 'text-foreground' : ''}`}>
@@ -463,7 +463,7 @@ export function EditEntityDrawer({
                                     className={`p-3 hover:bg-surface-hover cursor-pointer border-b border-border/50 last:border-0 transition-colors flex items-center ${watchedServerId === srv.id ? 'bg-surface-hover' : ''}`}
                                   >
                                     <Check
-                                      className={`mr-2 h-4 w-4 shrink-0 ${watchedServerId === srv.id ? "opacity-100 text-primary" : "opacity-0"}`}
+                                      className={`mr-2 h-4 w-4 shrink-0 ${watchedServerId === srv.id ? "opacity-100 text-primary-strong" : "opacity-0"}`}
                                     />
                                     <div className="flex flex-col">
                                       <span className="font-medium text-sm text-foreground">{srv.hostname}</span>

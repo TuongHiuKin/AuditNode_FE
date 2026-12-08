@@ -72,7 +72,7 @@ export function LabelFilterDropdown({ selectedKeys, onChange }: LabelFilterDropd
         <Filter className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="truncate flex-1 text-left">Labels</span>
         {selectedCount > 0 && (
-          <span className="bg-primary/20 text-primary px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0">
+          <span className="bg-primary/20 text-primary-strong px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0">
             {selectedCount}
           </span>
         )}

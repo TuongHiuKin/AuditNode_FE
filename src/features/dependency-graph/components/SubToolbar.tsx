@@ -30,7 +30,7 @@ export function SubToolbar({
           title={!canAddNodes ? "Auditors cannot add graph nodes" : undefined}
           variant={isPaletteOpen ? "active" : "outline"}
         >
-          <Database size={14} className={isPaletteOpen ? "text-primary" : "text-muted-foreground"} />
+          <Database size={14} className={isPaletteOpen ? "text-primary-strong" : "text-muted-foreground"} />
           + App Palette
         </Button>
       )}
