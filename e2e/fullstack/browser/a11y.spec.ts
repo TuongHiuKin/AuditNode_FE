@@ -15,7 +15,7 @@ const BLOCKING = new Set(["serious", "critical"]);
 const KNOWN: Record<string, string[]> = {
   "sign-in": ["color-contrast"], // FE#95
   register: ["color-contrast"], // FE#95
-  inventory: ["color-contrast", "label-content-name-mismatch", "select-name"], // FE#95
+  inventory: ["color-contrast", "label-content-name-mismatch"], // FE#95
   topology: ["color-contrast", "label-content-name-mismatch"], // FE#95
   "dependency manager": ["color-contrast", "label-content-name-mismatch", "scrollable-region-focusable"], // FE#95
   "admin users": ["color-contrast", "label-content-name-mismatch"], // FE#95

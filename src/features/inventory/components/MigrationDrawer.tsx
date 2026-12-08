@@ -166,10 +166,11 @@ export function MigrationDrawer({
                 </fieldset>
               )}
               <div>
-                <label className="block text-xs font-bold text-foreground uppercase mb-2 tracking-widest font-label">Target Server</label>
+                <label htmlFor="migration-serverId" className="block text-xs font-bold text-foreground uppercase mb-2 tracking-widest font-label">Target Server</label>
                 <div className="relative">
                   <select 
                     {...register("serverId")}
+                    id="migration-serverId"
                     disabled={loadingServers}
                     className="w-full bg-surface border border-border rounded-lg p-3 text-sm text-foreground focus:ring-1 focus:ring-primary outline-none appearance-none cursor-pointer disabled:opacity-50"
                   >
