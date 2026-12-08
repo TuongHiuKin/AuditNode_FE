@@ -51,6 +51,16 @@ export default defineConfig({
       use: desktopChrome,
     },
     {
+      name: 'mobile',
+      testMatch: 'fullstack/mobile/**/*.spec.ts',
+      use: { ...devices['Pixel 7'] },
+    },
+    {
+      name: 'mobile-iphone',
+      testMatch: 'fullstack/mobile/**/*.spec.ts',
+      use: { ...devices['iPhone 14'] },
+    },
+    {
       name: 'smoke-staging',
       testMatch: 'smoke/staging.spec.ts',
       retries: process.env.CI ? 1 : 0,
