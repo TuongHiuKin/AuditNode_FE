@@ -364,9 +364,15 @@ function uiNodeType(type: string): string {
 }
 
 export function toTopologyState(nodes: Node[], edges: Edge[], version = 0): TopologyState {
+  // External services are not topology rows: their node id is `external-<guid>`, which the API
+  // cannot store (it types a node id as a Guid). Their links are saved through the dependency sync
+  // instead, so they and the edges that touch them are left out of this payload.
+  const stored = nodes.filter((node) => !isExternalServiceNode(node));
+  const storedIds = new Set(stored.map((node) => node.id));
+
   return {
     version,
-    nodes: nodes.map((node) => {
+    nodes: stored.map((node) => {
       const app = appData(node);
       const server = node.data?.server as { serverId?: string; hostname?: string } | undefined;
       const label = String(node.data?.name ?? node.data?.label ?? app?.appName ?? server?.hostname ?? "");
@@ -383,7 +389,7 @@ export function toTopologyState(nodes: Node[], edges: Edge[], version = 0): Topo
         referenceId: typeof referenceId === "string" && referenceId.length > 0 ? referenceId : null,
       };
     }),
-    edges: edges.map((edge) => ({
+    edges: edges.filter((edge) => storedIds.has(edge.source) && storedIds.has(edge.target)).map((edge) => ({
       id: edge.id,
       sourceNodeId: edge.source,
       targetNodeId: edge.target,
@@ -523,5 +529,31 @@ export function restoreTopologyState(
       reconnectable: saved.edgeType !== "restricted",
     }];
   });
-  return { nodes, edges: state.edges.length > 0 ? edges : liveGraph.edges };
+  // External service nodes are deliberately not part of the saved topology state (their ids are
+  // not GUIDs the API accepts). Restoring only the saved state would therefore drop every
+  // external service on the first load after any save, so their live nodes and edges are merged
+  // back in afterwards, keeping the position the projection computed for them.
+  //
+  // The base edge set is the one both paths must agree on: the saved edges when the state has
+  // any, otherwise the live ones. Computing it once means adding an external node cannot be what
+  // drops the internal live edges of a state that only stored nodes.
+  const baseEdges = state.edges.length > 0 ? edges : liveGraph.edges;
+  const restoredIds = new Set(nodes.map((node) => node.id));
+  const externalNodes = liveGraph.nodes.filter(
+    (node) => node.type === "externalServiceNode" && !restoredIds.has(node.id),
+  );
+  if (externalNodes.length > 0) {
+    const externalIds = new Set(externalNodes.map((node) => node.id));
+    const mergedNodes = [...nodes, ...externalNodes];
+    const mergedIds = new Set(mergedNodes.map((node) => node.id));
+    const keptEdgeIds = new Set(baseEdges.map((edge) => edge.id));
+    const externalEdges = liveGraph.edges.filter(
+      (edge) => !keptEdgeIds.has(edge.id) &&
+        (externalIds.has(edge.source) || externalIds.has(edge.target)) &&
+        mergedIds.has(edge.source) && mergedIds.has(edge.target),
+    );
+    return { nodes: mergedNodes, edges: [...baseEdges, ...externalEdges] };
+  }
+
+  return { nodes, edges: baseEdges };
 }

@@ -82,3 +82,13 @@ describe("InventoryLayout", () => {
 });
 
 
+
+describe("selective export request parameters", () => {
+  it("keeps every selected id and the view when building axios params", async () => {
+    const { buildExportParams } = await import("@/shared/utils/inventoryExport");
+    const params = buildExportParams(["id-a", "id-b"], "mine");
+
+    // The API reads repeated `ids` keys; spreading a URLSearchParams object drops them all.
+    expect(params.toString()).toBe("ids=id-a&ids=id-b&view=mine");
+  });
+});

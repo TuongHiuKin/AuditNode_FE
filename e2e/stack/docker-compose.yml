@@ -35,6 +35,11 @@ services:
       Cors__AllowedOrigins__0: http://localhost:${E2E_FRONTEND_PORT:-15173}
       # The suite signs in as six actors from one address; keep the app default everywhere else.
       RateLimiting__AuthPermitLimit: 500
+      # The stack has no proxy in front of the API, so a test that needs to arrive from a second
+      # address has to say so with X-Forwarded-For. Naming the stack's own subnet as trusted is what
+      # makes the API believe it; without this the header is ignored and every request is seen as
+      # coming from the same address, which is the correct default for a real deployment.
+      ReverseProxy__TrustedProxies__0: 172.16.0.0/12
       # The cursor is encrypted with this ring; without a shared volume every backend restart
       # mints new keys and invalidates cursors the tests (or clients) already hold.
       DataProtection__KeysPath: /var/auditnode/keys
@@ -144,6 +149,29 @@ services:
     depends_on:
       frontend:
         condition: service_started
+
+  # The production image, alongside the dev server above rather than instead of it.
+  #
+  # The dev server and the shipped image answer the same URLs but not with the same headers: the
+  # headers are set by nginx, which only exists in the image. Anything that asserts what a real
+  # deployment sends has to go through this service, or it is testing Vite rather than the product.
+  frontend-image:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    environment:
+      # Same-origin deployment: the policy's connect-src collapses to 'self' rather than naming a
+      # separate API host, which is what the entrypoint substitutes when this is empty.
+      API_ORIGIN: ""
+    ports:
+      - "127.0.0.1:${E2E_FRONTEND_IMAGE_PORT:-15174}:80"
+    depends_on:
+      backend-ready:
+        condition: service_completed_successfully
+
+  frontend-image-ready:
+    image: curlimages/curl:8.12.1
+    command: ["--fail", "--silent", "--show-error", "--retry", "30", "--retry-all-errors", "--retry-delay", "2", "http://frontend-image/"]
 
   playwright:
     image: mcr.microsoft.com/playwright:v1.61.1-noble

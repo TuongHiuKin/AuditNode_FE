@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Server, Network, Workflow, Activity, ChevronsLeft, ChevronsRight, LogOut, Users, Cloud } from "lucide-react";
+import { Server, Network, Workflow, Activity, ChevronsLeft, ChevronsRight, LogOut, Users, Cloud, X } from "lucide-react";
 import { useRBAC } from "@/shared/auth/useRBAC";
 import { useAuth } from "@/shared/auth/AuthContext";
+import { useMobileNav } from "@/app/hooks/useMobileNav";
 
 /**
  * Navigation is split by role: a SystemAdmin is an administrator and sees only the
@@ -42,6 +43,7 @@ export function Sidebar() {
   const location = useLocation();
   const navigate = useNavigate();
   const [collapsed, setCollapsed] = useState(false);
+  const { isMobile, open: mobileOpen, setOpen: setMobileOpen } = useMobileNav();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const { user, logout } = useAuth();
   const { isSystemAdmin } = useRBAC();
@@ -107,27 +109,53 @@ export function Sidebar() {
   }, [isProfileOpen, updatePosition]);
 
   return (
-    <aside
-      ref={asideRef}
-      className={`${
-        collapsed ? "w-16" : "w-64"
-      } shrink-0 border-r border-border bg-sidebar flex flex-col z-20 relative transition-[width] duration-300 overflow-hidden h-full`}
-    >
-      {/* Logo */}
-      <div
-        className={`h-16 flex items-center gap-3 px-4 border-b border-border shrink-0 ${
-          collapsed ? "justify-center" : ""
+    <>
+      {/* On a phone the sidebar is a drawer over the page, not a 256px column that eats it. */}
+      {isMobile && mobileOpen && (
+        <div
+          data-testid="sidebar-backdrop"
+          onClick={() => setMobileOpen(false)}
+          className="fixed inset-0 z-40 bg-background/70 backdrop-blur-sm md:hidden"
+        />
+      )}
+
+      <aside
+        ref={asideRef}
+        id="app-sidebar"
+        data-testid="app-sidebar"
+        data-open={isMobile ? mobileOpen : true}
+        className={`shrink-0 border-r border-border bg-sidebar flex flex-col overflow-hidden h-full ${
+          isMobile
+            ? `fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] transition-transform duration-200 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`
+            : `relative z-20 translate-x-0 transition-[width] duration-300 ${collapsed ? "w-16" : "w-64"}`
         }`}
       >
-        <div className="size-9 shrink-0 rounded-lg bg-primary grid place-items-center shadow-[0_0_18px_rgba(195,57,81,0.35)]">
-          <Activity className="size-5 text-primary-foreground" />
+        {/* Logo */}
+        <div
+          className={`h-16 flex items-center gap-3 px-4 border-b border-border shrink-0 ${
+            collapsed ? "justify-center" : ""
+          }`}
+        >
+          <div className="size-9 shrink-0 rounded-lg bg-primary grid place-items-center shadow-[0_0_18px_rgba(195,57,81,0.35)]">
+            <Activity className="size-5 text-primary-foreground" />
+          </div>
+          {!collapsed && (
+            <span className="font-display text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
+              Audit<span className="text-primary-strong">Node</span>
+            </span>
+          )}
+          {isMobile && (
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              data-testid="sidebar-close-btn"
+              aria-label="Close navigation"
+              className="ml-auto grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors"
+            >
+              <X className="size-4" />
+            </button>
+          )}
         </div>
-        {!collapsed && (
-          <span className="font-display text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
-            Audit<span className="text-primary-strong">Node</span>
-          </span>
-        )}
-      </div>
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
@@ -252,5 +280,6 @@ export function Sidebar() {
         </button>
       </div>
     </aside>
+    </>
   );
 }
