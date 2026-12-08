@@ -241,6 +241,51 @@ describe("Phase 7 graph contract", () => {
     expect(restored.edges.filter((edge) => edge.id === "dep-1")).toHaveLength(1);
   });
 
+
+  it("keeps the internal live edges when a saved state has no edges of its own", () => {
+    // A saved state can name nodes without edges while the projection still has them. Adding an
+    // external node must not be what drops the internal ones.
+    const live = mapDependencyGraph({
+      servers: [
+        {
+          id: "server-node-1", serverId: "server-1", hostname: "server-one", ipAddress: "10.0.0.1",
+          canEdit: true, labels: [], applications: [
+            { id: "mapping-1", appId: "app-1", serverId: "server-1", portMappingId: "mapping-1", name: "Billing", port: 443, protocol: "HTTPS", canEdit: true },
+            { id: "mapping-2", appId: "app-2", serverId: "server-1", portMappingId: "mapping-2", name: "Ledger", port: 8443, protocol: "HTTPS", canEdit: true },
+          ],
+        },
+      ],
+      externalServices: [{
+        id: "svc-1", name: "Stripe", kind: "SaaS", provider: "Stripe", endpoint: "https://api.stripe.com",
+        protocol: "HTTPS", port: 443, environment: "Production", dependentApplicationCount: 1,
+      }],
+      connections: [
+        {
+          id: "internal-1", sourceAppId: "app-1", targetAppId: "app-2", destinationPortMappingId: "mapping-2",
+          destinationServerId: "server-1", externalServiceId: null, connectionType: "Manual", canEdit: true,
+        },
+        {
+          id: "dep-1", sourceAppId: "app-1", targetAppId: null, destinationPortMappingId: null,
+          destinationServerId: null, externalServiceId: "svc-1", connectionType: "Manual", canEdit: true,
+        },
+      ],
+    } as never);
+
+    const restored = restoreTopologyState({
+      nodes: [
+        { id: "mapping-1", nodeType: "application", label: "Billing", x: 40, y: 50, width: null, height: null, parentNodeId: null, referenceId: "mapping-1" },
+        { id: "mapping-2", nodeType: "application", label: "Ledger", x: 40, y: 110, width: null, height: null, parentNodeId: null, referenceId: "mapping-2" },
+      ],
+      edges: [],
+    }, live);
+
+    const edgeIds = restored.edges.map((edge) => edge.id);
+    expect(edgeIds).toContain("internal-1");
+    expect(edgeIds).toContain("dep-1");
+    expect(edgeIds.filter((id) => id === "internal-1")).toHaveLength(1);
+    expect(edgeIds.filter((id) => id === "dep-1")).toHaveLength(1);
+  });
+
   it("does not duplicate an external node the saved state already names", () => {
     const live = mapDependencyGraph({
       servers: [], externalServices: [{
