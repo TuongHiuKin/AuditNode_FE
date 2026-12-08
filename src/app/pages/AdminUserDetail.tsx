@@ -43,14 +43,14 @@ export function AdminUserDetail() {
         <button
           onClick={() => setTab("catalog")}
           aria-pressed={tab === "catalog"}
-          className={`px-3 py-2 text-sm font-medium ${tab === "catalog" ? "border-b-2 border-primary text-primary" : "text-muted-foreground"}`}
+          className={`px-3 py-2 text-sm font-medium ${tab === "catalog" ? "border-b-2 border-primary text-primary-strong" : "text-muted-foreground"}`}
         >
           Catalog
         </button>
         <button
           onClick={() => setTab("sharing")}
           aria-pressed={tab === "sharing"}
-          className={`px-3 py-2 text-sm font-medium ${tab === "sharing" ? "border-b-2 border-primary text-primary" : "text-muted-foreground"}`}
+          className={`px-3 py-2 text-sm font-medium ${tab === "sharing" ? "border-b-2 border-primary text-primary-strong" : "text-muted-foreground"}`}
         >
           Sharing
         </button>
@@ -178,7 +178,7 @@ function CatalogTab({ catalog }: { catalog: NonNullable<ReturnType<typeof useOwn
                   <td className="py-2 font-medium">{dependency.sourceAppCode}</td>
                   <td className="py-2">
                     {dependency.externalServiceName
-                      ? <span className="text-primary">{dependency.externalServiceName} (external)</span>
+                      ? <span className="text-primary-strong">{dependency.externalServiceName} (external)</span>
                       : dependency.destinationAppCode ?? "—"}
                   </td>
                 </tr>

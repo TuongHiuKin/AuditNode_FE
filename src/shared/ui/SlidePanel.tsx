@@ -11,7 +11,7 @@ export interface SlidePanelProps {
   className?: string;
 }
 
-export function SlidePanel({ isOpen, onClose, title, icon = <Info size={16} className="text-primary" />, children, className }: SlidePanelProps) {
+export function SlidePanel({ isOpen, onClose, title, icon = <Info size={16} className="text-primary-strong" />, children, className }: SlidePanelProps) {
   return (
     <div
       className={cn(

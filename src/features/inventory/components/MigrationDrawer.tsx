@@ -128,7 +128,7 @@ export function MigrationDrawer({
       >
         <div className="flex items-center justify-between p-6 border-b border-border shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-primary/10 rounded-lg text-primary">
+            <div className="p-2 bg-primary/10 rounded-lg text-primary-strong">
               <MoveHorizontal size={24} />
             </div>
             <div>
@@ -158,7 +158,7 @@ export function MigrationDrawer({
                         name="migrationDeployment"
                         checked={selectedMappingId === deployment.portMappingId}
                         onChange={() => selectDeployment(deployment)}
-                        className="h-4 w-4 border-border bg-surface text-primary focus:ring-primary"
+                        className="h-4 w-4 border-border bg-surface text-primary-strong focus:ring-primary"
                       />
                       <span>{deployment.hostname} ({deployment.ipAddress}) - Port {deployment.portNumber}</span>
                     </label>
@@ -198,7 +198,7 @@ export function MigrationDrawer({
             </div>
 
             <div className="bg-primary/5 border border-primary/15 rounded-lg p-4">
-              <p className="text-xs text-primary/80 leading-relaxed">
+              <p className="text-xs text-primary-strong/80 leading-relaxed">
                 <span className="font-bold">Note:</span> Updating the server binding or port will automatically reposition this application on the Topology Map and recalculate its connected network flows.
               </p>
             </div>

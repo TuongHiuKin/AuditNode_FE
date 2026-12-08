@@ -57,7 +57,7 @@ export function TopologyLabelPicker({
           Labels
         </span>
         {selectedLabels.length > 0 && (
-          <span className="rounded bg-primary/10 px-1.5 py-0.5 font-label text-[10px] font-bold text-primary">
+          <span className="rounded bg-primary/10 px-1.5 py-0.5 font-label text-[10px] font-bold text-primary-strong">
             {selectedLabels.length}
           </span>
         )}

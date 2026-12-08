@@ -41,7 +41,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
       return (
         <div className="flex-1 flex flex-col items-center justify-center min-h-[60vh] p-6 bg-background text-foreground animate-in fade-in duration-300">
           <div className="max-w-md w-full bg-panel border border-border rounded-2xl p-8 text-center shadow-2xl flex flex-col items-center gap-5">
-            <div className="w-16 h-16 rounded-2xl bg-danger/10 border border-danger/20 flex items-center justify-center text-danger shadow-[0_0_20px_rgba(229,67,95,0.2)]">
+            <div className="w-16 h-16 rounded-2xl bg-danger/10 border border-danger/20 flex items-center justify-center text-danger shadow-[0_0_20px_rgba(195,57,81,0.2)]">
               <ShieldAlert size={36} />
             </div>
             

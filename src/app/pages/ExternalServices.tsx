@@ -93,7 +93,7 @@ export function ExternalServices() {
     <main className="flex h-full flex-col gap-5 overflow-auto bg-background p-8">
       <header>
         <h1 className="flex items-center gap-2 text-xl font-bold">
-          <Cloud className="text-primary" />External services
+          <Cloud className="text-primary-strong" />External services
         </h1>
         <p className="text-sm text-muted-foreground">
           Third-party APIs, payment providers, mail relays and other dependencies you do not host yourself.

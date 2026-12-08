@@ -61,7 +61,7 @@ export function TopologyServerNode({ id, data }: NodeProps<TopologyServerNodeDat
   const borderClass = isGhost ? "border-muted-foreground" : (isProd ? "border-primary/60" : "border-border");
   const glowClass = (isProd && !isGhost) ? "shadow-[0_0_20px_oklch(0.62_0.22_25/0.15)]" : "";
   const iconBgBorder = isGhost ? "bg-background border-muted-foreground/30" : (isProd ? "bg-primary/10 border-primary/20" : "bg-background border-border/50");
-  const iconColor = isGhost ? "text-muted-foreground" : (isProd ? "text-primary" : "text-muted-foreground/80");
+  const iconColor = isGhost ? "text-muted-foreground" : (isProd ? "text-primary-strong" : "text-muted-foreground/80");
 
   useEffect(() => {
     if (!isDuplicated) return;
@@ -124,8 +124,8 @@ export function TopologyServerNode({ id, data }: NodeProps<TopologyServerNodeDat
 
         {/* App Count Badge */}
         <div className="flex items-center gap-1 bg-primary/10 border border-primary/20 rounded-md px-2 py-1 shrink-0">
-          <Boxes size={12} className="text-primary" />
-          <span className="text-[10px] font-bold text-primary font-label">{appCount}</span>
+          <Boxes size={12} className="text-primary-strong" />
+          <span className="text-[10px] font-bold text-primary-strong font-label">{appCount}</span>
         </div>
 
         {/* External Badge */}
@@ -135,14 +135,14 @@ export function TopologyServerNode({ id, data }: NodeProps<TopologyServerNodeDat
             onClick={handleExternalClick}
             title="Load External Dependencies"
           >
-            <span className="text-[10px] font-bold text-muted-foreground group-hover/ext:text-primary transition-colors">...</span>
+            <span className="text-[10px] font-bold text-muted-foreground group-hover/ext:text-primary-strong transition-colors">...</span>
           </div>
         )}
 
         {/* Expand Indicator */}
         <ChevronDown 
           size={14} 
-          className="text-muted-foreground group-hover:text-primary transition-colors shrink-0 ml-1" 
+          className="text-muted-foreground group-hover:text-primary-strong transition-colors shrink-0 ml-1" 
         />
 
         <Handle type="target" position={Position.Top} className="opacity-0" />
@@ -182,7 +182,7 @@ export function TopologyServerNode({ id, data }: NodeProps<TopologyServerNodeDat
           </span>
           <ChevronUp
             size={14}
-            className="text-muted-foreground group-hover:text-primary transition-colors"
+            className="text-muted-foreground group-hover:text-primary-strong transition-colors"
           />
         </div>
       </div>

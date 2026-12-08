@@ -24,8 +24,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     const variantStyles = {
       primary: "bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_15px_oklch(0.62_0.22_25/0.2)]",
       outline: "bg-surface hover:bg-surface-hover text-foreground border border-border shadow-sm",
-      active: "bg-primary/20 border border-primary text-primary shadow-[0_0_15px_rgba(229,67,95,0.2)]",
-      ghost: "text-muted-foreground hover:text-primary hover:bg-background",
+      active: "bg-primary/20 border border-primary text-primary-strong shadow-[0_0_15px_rgba(195,57,81,0.2)]",
+      ghost: "text-muted-foreground hover:text-primary-strong hover:bg-background",
     };
 
     return (

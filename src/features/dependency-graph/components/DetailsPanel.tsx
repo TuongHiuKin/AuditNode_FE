@@ -22,7 +22,7 @@ export function DetailsPanel({ selectedItem, rightPanelData, onClose }: DetailsP
             <DataSection title="Infrastructure">
               <DataCard>
                 <DataRow label="Server Name" value={rightPanelData.server?.hostname ?? "Unassigned"} />
-                <DataRow label="IP Address" value={rightPanelData.server?.ipAddress ?? "N/A"} valueClassName="text-primary font-label" />
+                <DataRow label="IP Address" value={rightPanelData.server?.ipAddress ?? "N/A"} valueClassName="text-primary-strong font-label" />
               </DataCard>
             </DataSection>
             <DataSection title="Application">
@@ -47,7 +47,7 @@ export function DetailsPanel({ selectedItem, rightPanelData, onClose }: DetailsP
                     PORT: {rightPanelData.sourceApp.portNumber}
                   </p>
                 </div>
-                <div className="flex justify-center text-primary">
+                <div className="flex justify-center text-primary-strong">
                   <ArrowRight size={16} />
                 </div>
                 <div className="bg-surface border border-border rounded-lg p-3 text-center">
@@ -60,7 +60,7 @@ export function DetailsPanel({ selectedItem, rightPanelData, onClose }: DetailsP
             </DataSection>
             <DataCard className="rounded-xl">
               <DataRow label="Protocol" value={rightPanelData.protocol ?? "TCP"} valueClassName="uppercase" />
-              <DataRow label="Target Port" value={rightPanelData.targetApp.portNumber} valueClassName="text-primary font-label" />
+              <DataRow label="Target Port" value={rightPanelData.targetApp.portNumber} valueClassName="text-primary-strong font-label" />
               <DataRow 
                 label="Status" 
                 value={
@@ -80,7 +80,7 @@ export function DetailsPanel({ selectedItem, rightPanelData, onClose }: DetailsP
             <DataSection title="Server Info">
               <DataCard>
                 <DataRow label="Server Name" value={rightPanelData.server.hostname} />
-                <DataRow label="IP Address" value={rightPanelData.server.ipAddress} valueClassName="text-primary font-label" />
+                <DataRow label="IP Address" value={rightPanelData.server.ipAddress} valueClassName="text-primary-strong font-label" />
               </DataCard>
             </DataSection>
           </div>

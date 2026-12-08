@@ -13,12 +13,8 @@ const BLOCKING = new Set(["serious", "critical"]);
  * fails it too (its entry has to be deleted). Every entry needs an issue.
  */
 const KNOWN: Record<string, string[]> = {
-  "sign-in": ["color-contrast"], // FE#95, Q-013
-  register: ["color-contrast"], // FE#95, Q-013
-  inventory: ["color-contrast"], // FE#95, Q-013
-  topology: ["color-contrast"], // FE#95, Q-013
-  "dependency manager": ["color-contrast"], // FE#95, Q-013
-  "admin users": ["color-contrast"], // FE#95, Q-013
+  // Empty: the axe scan gates every serious/critical rule on all six pages. Add an entry only
+  // together with an issue and a question, as FE#95 did while Q-013 was open.
 };
 
 /** A page is ready when the thing the spec is about has rendered, not after a fixed delay. */

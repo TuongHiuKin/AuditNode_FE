@@ -34,7 +34,7 @@ export function ActionButtons({ onDepClick, onEditClick, onDeleteClick, capabili
           e.stopPropagation();
           onDepClick?.();
         }}
-        className="p-1.5 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-md transition-colors"
+        className="p-1.5 text-muted-foreground hover:text-primary-strong hover:bg-primary/10 rounded-md transition-colors"
         title="View Dependency"
       >
         <Network size={16} />

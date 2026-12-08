@@ -10,7 +10,7 @@ export const DependencyLabelGroupNode = memo(
         className="dependency-label-drag-handle pointer-events-auto absolute -top-3 left-4 flex cursor-grab items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1 shadow-sm active:cursor-grabbing"
         title="Drag to reposition this label frame"
       >
-        <Tags size={12} className="text-primary" />
+        <Tags size={12} className="text-primary-strong" />
         <span className="font-label text-[10px] font-bold uppercase tracking-widest text-foreground">
           <span className="text-muted-foreground">{data.label.key}:</span>{" "}
           {data.label.value}

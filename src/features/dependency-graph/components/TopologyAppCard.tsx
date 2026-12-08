@@ -58,7 +58,7 @@ export function TopologyAppCard({ app, onDoubleClick }: TopologyAppCardProps) {
           <Icon size={12} className="text-muted-foreground group-hover:text-foreground transition-colors" />
         </div>
 
-        <span className="text-[11px] font-label font-bold text-primary leading-none">
+        <span className="text-[11px] font-label font-bold text-primary-strong leading-none">
           :{app.portNumber}
         </span>
 
@@ -79,7 +79,7 @@ export function TopologyAppCard({ app, onDoubleClick }: TopologyAppCardProps) {
       </div>
 
       {/* App Name */}
-      <p className="text-[11px] font-medium text-foreground truncate leading-tight group-hover:text-primary transition-colors pl-0.5">
+      <p className="text-[11px] font-medium text-foreground truncate leading-tight group-hover:text-primary-strong transition-colors pl-0.5">
         {app.appName}
       </p>
 

@@ -136,7 +136,7 @@ export function AppTable({
           </>
         ) : (
           <div className="flex items-center gap-2 text-xs text-muted-foreground bg-surface px-3 py-2 rounded-lg border border-border">
-            <span className="font-semibold text-primary">FILTERED VIEW</span>
+            <span className="font-semibold text-primary-strong">FILTERED VIEW</span>
             <span className="opacity-50">|</span>
             <span className="truncate max-w-[150px] font-label">ID: {filterId}</span>
             <button onClick={onClearFilter} className="text-muted-foreground hover:text-foreground ml-1 transition-colors">
@@ -192,7 +192,7 @@ export function AppTable({
                       <div className={`px-3 py-2 rounded-md border transition-all duration-200 ${
                         isSelectionMode 
                           ? isSelected 
-                            ? "bg-primary/20 border-primary text-primary shadow-[0_0_10px_rgba(229,67,95,0.1)]" 
+                            ? "bg-primary/20 border-primary text-primary-strong shadow-[0_0_10px_rgba(195,57,81,0.1)]" 
                             : "bg-transparent border-transparent hover:bg-surface-hover text-muted-foreground"
                           : "border-transparent"
                       }`}>

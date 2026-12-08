@@ -124,7 +124,7 @@ export function LoginPage() {
               { icon: "◎", label: "Multi-datacenter inventory" },
             ].map(({ icon, label }) => (
               <div key={label} style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <span style={{ color: "var(--primary)", fontSize: "1rem", lineHeight: 1 }}>{icon}</span>
+                <span style={{ color: "var(--primary-strong)", fontSize: "1rem", lineHeight: 1 }}>{icon}</span>
                 <span style={{ fontSize: "0.8rem", color: "var(--muted-foreground)", lineHeight: 1 }}>{label}</span>
               </div>
             ))}
@@ -339,7 +339,7 @@ export function LoginPage() {
             <Link
               to="/register"
               style={{
-                color: "var(--primary)",
+                color: "var(--primary-strong)",
                 fontWeight: 600,
                 textDecoration: "none",
                 transition: "opacity 0.2s",
