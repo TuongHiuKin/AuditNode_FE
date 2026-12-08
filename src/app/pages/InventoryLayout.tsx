@@ -213,7 +213,7 @@ export function InventoryLayout() {
   };
 
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-background font-body p-6 pb-0 gap-4">
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-background font-body p-3 md:p-6 pb-0 gap-3 md:gap-4">
 
       {/* ── Top Row: Tabs + Action Buttons ── */}
       <div className="flex justify-between items-center shrink-0">
