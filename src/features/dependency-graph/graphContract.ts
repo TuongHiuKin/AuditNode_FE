@@ -364,9 +364,15 @@ function uiNodeType(type: string): string {
 }
 
 export function toTopologyState(nodes: Node[], edges: Edge[], version = 0): TopologyState {
+  // External services are not topology rows: their node id is `external-<guid>`, which the API
+  // cannot store (it types a node id as a Guid). Their links are saved through the dependency sync
+  // instead, so they and the edges that touch them are left out of this payload.
+  const stored = nodes.filter((node) => !isExternalServiceNode(node));
+  const storedIds = new Set(stored.map((node) => node.id));
+
   return {
     version,
-    nodes: nodes.map((node) => {
+    nodes: stored.map((node) => {
       const app = appData(node);
       const server = node.data?.server as { serverId?: string; hostname?: string } | undefined;
       const label = String(node.data?.name ?? node.data?.label ?? app?.appName ?? server?.hostname ?? "");
@@ -383,7 +389,7 @@ export function toTopologyState(nodes: Node[], edges: Edge[], version = 0): Topo
         referenceId: typeof referenceId === "string" && referenceId.length > 0 ? referenceId : null,
       };
     }),
-    edges: edges.map((edge) => ({
+    edges: edges.filter((edge) => storedIds.has(edge.source) && storedIds.has(edge.target)).map((edge) => ({
       id: edge.id,
       sourceNodeId: edge.source,
       targetNodeId: edge.target,
