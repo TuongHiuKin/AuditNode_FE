@@ -13,12 +13,12 @@ const BLOCKING = new Set(["serious", "critical"]);
  * fails it too (its entry has to be deleted). Every entry needs an issue.
  */
 const KNOWN: Record<string, string[]> = {
-  "sign-in": ["color-contrast"], // FE#95
-  register: ["color-contrast"], // FE#95
-  inventory: ["color-contrast"], // FE#95
-  topology: ["color-contrast"], // FE#95
-  "dependency manager": ["color-contrast"], // FE#95
-  "admin users": ["color-contrast"], // FE#95
+  "sign-in": ["color-contrast"], // FE#95, Q-013
+  register: ["color-contrast"], // FE#95, Q-013
+  inventory: ["color-contrast"], // FE#95, Q-013
+  topology: ["color-contrast"], // FE#95, Q-013
+  "dependency manager": ["color-contrast"], // FE#95, Q-013
+  "admin users": ["color-contrast"], // FE#95, Q-013
 };
 
 /** A page is ready when the thing the spec is about has rendered, not after a fixed delay. */
