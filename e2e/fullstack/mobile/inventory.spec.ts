@@ -38,7 +38,6 @@ test.describe("Inventory at a phone width", () => {
   });
 
   test("the table is not squeezed into a sliver of the viewport", async ({ page }) => {
-    test.fail(true, "FE#94: the table container collapses at phone width");
     await loginAs(page, "owner", "/inventory/servers");
     await expect(page.locator("table")).toBeVisible({ timeout: 20_000 });
 

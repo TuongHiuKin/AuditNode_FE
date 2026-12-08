@@ -1,7 +1,8 @@
 
+import { Menu, Share2 } from "lucide-react";
+import { useMobileNav } from "@/app/hooks/useMobileNav";
 import { useHeader } from "@/app/hooks/useHeader";
 import { useEffect, useMemo, useState } from "react";
-import { Share2 } from "lucide-react";
 import { MineSharedSwitch } from "@/features/catalog/components/MineSharedSwitch";
 import { ShareLabelModal } from "@/features/label-sharing/components/ShareLabelModal";
 import { useCatalogPages } from "@/features/catalog/api/useCatalogPages";
@@ -25,9 +26,22 @@ export function Topbar() {
     label.key === filters.labelKey && label.value === filters.labelValue &&
     (view === "mine" || label.ownerUserId === filters.ownerUserId));
 
+  const { isMobile, setOpen: setMobileNavOpen } = useMobileNav();
   return (
     <div className="z-20 shrink-0">
-    <header className="h-16 bg-panel/70 backdrop-blur-md border-b border-border px-6 flex items-center justify-between">
+      <header className="h-16 bg-panel/70 backdrop-blur-md border-b border-border px-3 md:px-6 flex items-center justify-between gap-2">
+        {isMobile && (
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(true)}
+            data-testid="sidebar-open-btn"
+            aria-label="Open navigation"
+            aria-controls="app-sidebar"
+            className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <Menu className="size-4" />
+          </button>
+        )}
       <div className="flex min-w-0 items-center gap-2 font-mono text-[11px] uppercase tracking-[0.16em]">
         {breadcrumbs.map((crumb, index) => {
           const isLast = index === breadcrumbs.length - 1;
