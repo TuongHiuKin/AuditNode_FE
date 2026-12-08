@@ -138,7 +138,7 @@ export function MigrationDrawer({
               </p>
             </div>
           </div>
-          <button onClick={onClose} className="p-2 hover:bg-surface-hover rounded-full text-muted-foreground hover:text-foreground transition-colors">
+          <button onClick={onClose} aria-label="Close details" className="p-2 hover:bg-surface-hover rounded-full text-muted-foreground hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>

@@ -25,7 +25,7 @@ export function SlidePanel({ isOpen, onClose, title, icon = <Info size={16} clas
           <h2 className="text-sm font-bold text-foreground flex items-center gap-2 font-display uppercase tracking-tight">
             {icon} {title}
           </h2>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors">
+          <button onClick={onClose} aria-label="Close panel" className="text-muted-foreground hover:text-foreground transition-colors">
             <X size={20} />
           </button>
         </div>
