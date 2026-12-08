@@ -26,7 +26,7 @@ export function Topbar() {
     label.key === filters.labelKey && label.value === filters.labelValue &&
     (view === "mine" || label.ownerUserId === filters.ownerUserId));
 
-  const { isMobile, setOpen: setMobileNavOpen } = useMobileNav();
+  const { isMobile, open: mobileNavOpen, setOpen: setMobileNavOpen } = useMobileNav();
   return (
     <div className="z-20 shrink-0">
       <header className="h-16 bg-panel/70 backdrop-blur-md border-b border-border px-3 md:px-6 flex items-center justify-between gap-2">
@@ -37,6 +37,7 @@ export function Topbar() {
             data-testid="sidebar-open-btn"
             aria-label="Open navigation"
             aria-controls="app-sidebar"
+            aria-expanded={mobileNavOpen}
             className="grid size-9 shrink-0 place-items-center rounded-lg border border-border bg-surface text-muted-foreground hover:text-foreground transition-colors"
           >
             <Menu className="size-4" />

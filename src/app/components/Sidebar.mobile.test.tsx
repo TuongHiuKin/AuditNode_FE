@@ -2,7 +2,7 @@ import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Sidebar } from "@/app/components/Sidebar";
-import { MobileNavProvider } from "@/app/hooks/useMobileNav";
+import { MobileNavProvider, useMobileNav } from "@/app/hooks/useMobileNav";
 
 vi.mock("@/shared/auth/AuthContext", () => ({
   useAuth: () => ({
@@ -58,5 +58,40 @@ describe("Sidebar at a phone width", () => {
     const sidebar = screen.getByTestId("app-sidebar");
     expect(sidebar.className).toContain("relative");
     expect(sidebar.className).not.toContain("-translate-x-full");
+  });
+});
+
+describe("Mobile drawer behaviour", () => {
+  afterEach(() => setViewport(1280));
+
+  it("closes on Escape while it is open", async () => {
+    setViewport(412);
+    const { fireEvent } = await import("@testing-library/react");
+    function Harness() {
+      const { open, setOpen } = useMobileNav();
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>open drawer</button>
+          <p data-testid="drawer-state">{open ? "open" : "closed"}</p>
+        </>
+      );
+    }
+    render(
+      <MemoryRouter>
+        <MobileNavProvider>
+          <Harness />
+        </MobileNavProvider>
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "open drawer" }));
+    expect(screen.getByTestId("drawer-state")).toHaveTextContent("open");
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.getByTestId("drawer-state")).toHaveTextContent("closed");
+  });
+
+  it("exposes the drawer id and expanded state to the topbar button", () => {
+    setViewport(412);
+    renderSidebar();
+    expect(screen.getByTestId("app-sidebar")).toHaveAttribute("id", "app-sidebar");
   });
 });

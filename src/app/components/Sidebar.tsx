@@ -121,14 +121,13 @@ export function Sidebar() {
 
       <aside
         ref={asideRef}
+        id="app-sidebar"
         data-testid="app-sidebar"
         data-open={isMobile ? mobileOpen : true}
-        className={`${
-          collapsed ? "w-16" : "w-64"
-        } shrink-0 border-r border-border bg-sidebar flex flex-col z-20 overflow-hidden h-full transition-[width] duration-300 ${
+        className={`shrink-0 border-r border-border bg-sidebar flex flex-col overflow-hidden h-full ${
           isMobile
             ? `fixed inset-y-0 left-0 z-50 w-72 max-w-[85vw] transition-transform duration-200 ${mobileOpen ? "translate-x-0" : "-translate-x-full"}`
-            : "relative translate-x-0"
+            : `relative z-20 translate-x-0 transition-[width] duration-300 ${collapsed ? "w-16" : "w-64"}`
         }`}
       >
         {/* Logo */}

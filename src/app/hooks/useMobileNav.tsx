@@ -40,7 +40,20 @@ export function MobileNavProvider({ children }: { children: ReactNode }) {
   // Widening past the breakpoint brings the docked sidebar back, so the drawer state is moot.
   useEffect(() => { if (!isMobile) setOpen(false); }, [isMobile]);
 
+
+  // Escape closes the drawer. A full focus trap is out of scope; this is the one
+  // keyboard affordance a cover-the-page drawer must have.
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
   const value = useMemo(() => ({ isMobile, open, setOpen }), [isMobile, open]);
+
   return <MobileNavContext.Provider value={value}>{children}</MobileNavContext.Provider>;
 }
 
