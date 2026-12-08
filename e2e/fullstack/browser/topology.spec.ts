@@ -4,6 +4,39 @@ import { crossBrowserGaps } from "../../fixtures/cross-browser";
 
 const backend = process.env.E2E_BACKEND_URL ?? "http://localhost:15000";
 
+type DependencyItem = {
+  sourceAppId: string;
+  destAppId: string | null;
+  destinationPortMappingId: string | null;
+  externalServiceId: string | null;
+};
+
+/**
+ * `PUT /Dependencies/sync` replaces the owner's whole dependency set, and the server refuses a
+ * request that would remove a dependency a topology edge still references. A fixture that sent
+ * only its own dependency therefore failed on any database that already held some. Reading the
+ * current set first lets the fixture speak for the whole set: its own item plus what exists.
+ */
+async function currentDependencies(
+  request: APIRequestContext,
+  headers: Record<string, string>,
+): Promise<DependencyItem[]> {
+  const response = await request.get(`${backend}/api/v1/topology/map`, { headers });
+  expect(response.status()).toBe(200);
+  const body = await response.json() as { connections?: Array<{
+    sourceAppId: string;
+    targetAppId: string | null;
+    destinationPortMappingId: string | null;
+    externalServiceId: string | null;
+  }> };
+  return (body.connections ?? []).map((connection) => ({
+    sourceAppId: connection.sourceAppId,
+    destAppId: connection.targetAppId,
+    destinationPortMappingId: connection.destinationPortMappingId,
+    externalServiceId: connection.externalServiceId,
+  }));
+}
+
 async function token(request: APIRequestContext) {
   const credentials = actor("owner");
   const response = await request.post(`${backend}/api/v1/auth/login`, { data: credentials });
@@ -59,9 +92,11 @@ async function withExternalDependency(
     expect(appResponse.status()).toBe(201);
     const application = await appResponse.json() as { id: string };
 
-    // The dependency is what makes the service reachable from the topology map: a service with
-    // no readable dependency is deliberately omitted server-side. `version` is required for
-    // optimistic concurrency, so read the current version rather than guessing it.
+    // The whole current set is needed, not just this fixture's item: see currentDependencies.
+    const original = await currentDependencies(request, headers);
+
+    // `version` is required for optimistic concurrency, so read it after the dependency set,
+    // because a sync bumps the version.
     const stateResponse = await request.get(`${backend}/api/v1/topology/state`, { headers });
     expect(stateResponse.status()).toBe(200);
     const state = await stateResponse.json() as { version?: number };
@@ -71,14 +106,31 @@ async function withExternalDependency(
       headers,
       data: {
         version: state.version,
-        dependencies: [{ sourceAppId: application.id, externalServiceId: service.id }],
+        // Everything already on record plus this fixture's own dependency. Without the existing
+        // items the server reads the request as "delete all of those" and refuses it.
+        dependencies: [
+          ...original,
+          { sourceAppId: application.id, destAppId: null, destinationPortMappingId: null, externalServiceId: service.id },
+        ],
       },
     });
     if (!dependencyResponse.ok()) {
       throw new Error(`dependency sync failed: ${dependencyResponse.status()} ${await dependencyResponse.text()}`);
     }
 
-    await body({ headers });
+    try {
+      await body({ headers });
+    } finally {
+      // Put the original set back so a reused database does not accumulate fixture rows.
+      const latest = await request.get(`${backend}/api/v1/topology/state`, { headers });
+      expect(latest.status()).toBe(200);
+      const latestState = await latest.json() as { version?: number };
+      const restore = await request.put(`${backend}/api/v1/Dependencies/sync`, {
+        headers,
+        data: { version: latestState.version, dependencies: original },
+      });
+      expect(restore.ok(), `dependency restore failed: ${restore.status()} ${await restore.text()}`).toBe(true);
+    }
   } finally {
     await request.delete(`${backend}/api/v1/external-services/${service.id}`, { headers });
   }
