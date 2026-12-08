@@ -17,7 +17,7 @@ const KNOWN: Record<string, string[]> = {
   register: ["color-contrast"], // FE#95
   inventory: ["color-contrast"], // FE#95
   topology: ["color-contrast"], // FE#95
-  "dependency manager": ["color-contrast", "scrollable-region-focusable"], // FE#95
+  "dependency manager": ["color-contrast"], // FE#95
   "admin users": ["color-contrast"], // FE#95
 };
 

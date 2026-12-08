@@ -31,7 +31,7 @@ export function AppPalette({ availableApps, availableExternalServices = [], isLo
           </button>
         )}
       </div>
-      <div className="p-3 space-y-2 overflow-y-auto flex-1">
+      <div tabIndex={0} role="group" aria-label="Palette items" className="p-3 space-y-2 overflow-y-auto flex-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
         {isLoading ? (
           <div className="flex flex-col gap-2 animate-pulse">
             {[...Array(4)].map((_, i) => (
