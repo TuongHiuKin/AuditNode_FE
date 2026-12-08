@@ -15,10 +15,10 @@ const BLOCKING = new Set(["serious", "critical"]);
 const KNOWN: Record<string, string[]> = {
   "sign-in": ["color-contrast"], // FE#95
   register: ["color-contrast"], // FE#95
-  inventory: ["color-contrast", "label-content-name-mismatch"], // FE#95
-  topology: ["color-contrast", "label-content-name-mismatch"], // FE#95
-  "dependency manager": ["color-contrast", "label-content-name-mismatch", "scrollable-region-focusable"], // FE#95
-  "admin users": ["color-contrast", "label-content-name-mismatch"], // FE#95
+  inventory: ["color-contrast"], // FE#95
+  topology: ["color-contrast"], // FE#95
+  "dependency manager": ["color-contrast", "scrollable-region-focusable"], // FE#95
+  "admin users": ["color-contrast"], // FE#95
 };
 
 /** A page is ready when the thing the spec is about has rendered, not after a fixed delay. */

@@ -171,7 +171,7 @@ export function Sidebar() {
             setIsProfileOpen((prev) => !prev);
           }}
           data-testid="sidebar-profile-btn"
-          aria-label={username}
+          aria-label={collapsed ? `${username} account menu` : undefined}
           title={collapsed ? username : undefined}
           className={`w-full flex items-center ${collapsed ? "justify-center" : "justify-between"} gap-3 rounded-md py-2 hover:bg-surface-hover transition-colors text-left cursor-pointer ${collapsed ? "px-0" : "px-2"}`}
         >
