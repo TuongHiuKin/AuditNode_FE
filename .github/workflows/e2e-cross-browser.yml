@@ -21,8 +21,23 @@ jobs:
         browser: [firefox, webkit]
 
     steps:
-      - name: Checkout code
+      # The e2e stack builds the API from ../../../AuditNode.Backend, so both repositories are
+      # checked out side by side in the same layout as a developer machine.
+      - name: Checkout frontend
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: AuditNode.Frontend
+          persist-credentials: false
+
+      - name: Checkout backend
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ vars.AUDITNODE_BACKEND_REPOSITORY || 'TuongHiuKin/AuditNode_BE' }}
+          ref: main
+          path: AuditNode.Backend
+          token: ${{ secrets.AUDITNODE_BACKEND_READ_TOKEN || github.token }}
+          persist-credentials: false
+
       - name: Set up Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
