@@ -108,8 +108,10 @@ jobs:
 
       - name: Build the e2e stack
         working-directory: AuditNode.Frontend
+        # `compose wait` fails with "no containers for project" for a service that `up` never
+        # created, so every service waited on below must also be in this `up` list.
         run: |
-          docker compose -p auditnode-cross-browser -f e2e/stack/docker-compose.yml up -d --build postgres migrations schema-views backend backend-peer app-bootstrap frontend frontend-image frontend-image-ready
+          docker compose -p auditnode-cross-browser -f e2e/stack/docker-compose.yml up -d --build postgres migrations schema-views backend backend-peer backend-peer-ready app-bootstrap frontend frontend-ready frontend-image frontend-image-ready
           docker compose -p auditnode-cross-browser -f e2e/stack/docker-compose.yml wait backend-peer-ready frontend-ready frontend-image-ready
 
       - name: Run fullstack suite
