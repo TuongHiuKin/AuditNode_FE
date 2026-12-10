@@ -15,6 +15,7 @@ const desktopWebkit = { ...devices['Desktop Safari'] };
  * Firefox and WebKit cost minutes, so they run where a pull request is not waiting on them: a
  * push to main, a manual dispatch, or the nightly schedule. `E2E_BROWSERS=all` forces them.
  */
+const mobileSpecs = 'fullstack/mobile/**';
 const crossBrowser = process.env.E2E_BROWSERS === 'all'
   || process.env.GITHUB_EVENT_NAME === 'schedule'
   || process.env.GITHUB_EVENT_NAME === 'workflow_dispatch'
@@ -56,6 +57,9 @@ export default defineConfig({
     {
       name: 'fullstack',
       testMatch: 'fullstack/**/*.spec.ts',
+      // The mobile specs assert phone-width layout; at a desktop viewport they fail by design.
+      // They run in the `mobile` and `mobile-iphone` projects below.
+      testIgnore: mobileSpecs,
       use: desktopChrome,
     },
     {
@@ -82,8 +86,8 @@ export default defineConfig({
     // The same specs, other engines. Skipped on pull requests so the gate stays fast.
     ...(crossBrowser
       ? [
-          { name: "fullstack-firefox", testMatch: "fullstack/**/*.spec.ts", use: desktopFirefox },
-          { name: "fullstack-webkit", testMatch: "fullstack/**/*.spec.ts", use: desktopWebkit },
+          { name: "fullstack-firefox", testMatch: "fullstack/**/*.spec.ts", testIgnore: mobileSpecs, use: desktopFirefox },
+          { name: "fullstack-webkit", testMatch: "fullstack/**/*.spec.ts", testIgnore: mobileSpecs, use: desktopWebkit },
           { name: "mocked-firefox", testMatch: "mocked/**/*.spec.ts", use: desktopFirefox },
           { name: "mocked-webkit", testMatch: "mocked/**/*.spec.ts", use: desktopWebkit },
         ]
