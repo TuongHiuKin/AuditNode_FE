@@ -168,7 +168,9 @@ services:
     image: curlimages/curl:8.12.1
     profiles: ["tls"]
     # --insecure only for this readiness probe: the certificate is the throwaway one above.
-    command: ["--fail", "--silent", "--show-error", "--insecure", "--retry", "30", "--retry-all-errors", "--retry-delay", "2", "https://frontend-tls/"]
+    # The proxy passes the Host header through and Vite refuses unknown hosts with a 403, so the
+    # probe presents the host a browser does instead of the service name.
+    command: ["--fail", "--silent", "--show-error", "--insecure", "--header", "Host: 127.0.0.1", "--retry", "30", "--retry-all-errors", "--retry-delay", "2", "https://frontend-tls/"]
     depends_on:
       frontend-tls:
         condition: service_started
