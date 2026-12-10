@@ -137,3 +137,128 @@ jobs:
             dist/
           if-no-files-found: warn
           retention-days: 14
+
+  # Firefox and WebKit stay nightly (e2e-cross-browser.yml), but the Chromium run of the
+  # full-stack suite gates every pull request. Until it did, specs were merged without ever
+  # running in CI and the nightly job was the first place they could fail.
+  e2e-fullstack:
+    name: E2E (Chromium, full stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      # The e2e stack builds the API from ../../../AuditNode.Backend, so both repositories are
+      # checked out side by side in the same layout as a developer machine.
+      - name: Checkout frontend
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: AuditNode.Frontend
+          persist-credentials: false
+
+      - name: Checkout backend
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: ${{ vars.AUDITNODE_BACKEND_REPOSITORY || 'TuongHiuKin/AuditNode_BE' }}
+          ref: main
+          path: AuditNode.Backend
+          token: ${{ secrets.AUDITNODE_BACKEND_READ_TOKEN || github.token }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: AuditNode.Frontend/package-lock.json
+
+      - name: Install locked dependencies
+        working-directory: AuditNode.Frontend
+        run: npm ci
+
+      - name: Install browser
+        working-directory: AuditNode.Frontend
+        run: npx playwright install --with-deps chromium
+
+      # The mocked project needs no backend; the fullstack project does, and the stack is what
+      # brings up Postgres, the API and both frontends.
+      - name: Run mocked suite
+        working-directory: AuditNode.Frontend
+        env:
+          CI: "true"
+        run: npx playwright test --project=mocked
+
+      # The stack is created and destroyed inside this job, so it needs no long-lived credentials.
+      # A repository secret with the same name still wins; otherwise each run mints its own values.
+      # Passwords must pass the API's identity policy: 8+ characters with an uppercase letter, a
+      # lowercase letter and a digit. Hex alone has no uppercase letter, so the backend refused to
+      # create the bootstrap admin and exited; the "Pw1" prefix supplies all three. The 64-character
+      # signing key is above the 32-byte minimum. See e2e/stack/README.md.
+      - name: Prepare throwaway stack credentials
+        env:
+          E2E_DB_USERNAME: ${{ secrets.E2E_DB_USERNAME }}
+          E2E_DB_PASSWORD: ${{ secrets.E2E_DB_PASSWORD }}
+          E2E_IDENTITY_SIGNING_KEY: ${{ secrets.E2E_IDENTITY_SIGNING_KEY }}
+          E2E_SYSTEM_ADMIN_USERNAME: ${{ secrets.E2E_SYSTEM_ADMIN_USERNAME }}
+          E2E_SYSTEM_ADMIN_PASSWORD: ${{ secrets.E2E_SYSTEM_ADMIN_PASSWORD }}
+          E2E_OWNER_USERNAME: ${{ secrets.E2E_OWNER_USERNAME }}
+          E2E_OWNER_PASSWORD: ${{ secrets.E2E_OWNER_PASSWORD }}
+          E2E_WORKSPACE_ADMIN_USERNAME: ${{ secrets.E2E_WORKSPACE_ADMIN_USERNAME }}
+          E2E_WORKSPACE_ADMIN_PASSWORD: ${{ secrets.E2E_WORKSPACE_ADMIN_PASSWORD }}
+          E2E_LABEL_AUDITOR_USERNAME: ${{ secrets.E2E_LABEL_AUDITOR_USERNAME }}
+          E2E_LABEL_AUDITOR_PASSWORD: ${{ secrets.E2E_LABEL_AUDITOR_PASSWORD }}
+          E2E_FRAME_AUDITOR_USERNAME: ${{ secrets.E2E_FRAME_AUDITOR_USERNAME }}
+          E2E_FRAME_AUDITOR_PASSWORD: ${{ secrets.E2E_FRAME_AUDITOR_PASSWORD }}
+          E2E_VIEWER_USERNAME: ${{ secrets.E2E_VIEWER_USERNAME }}
+          E2E_VIEWER_PASSWORD: ${{ secrets.E2E_VIEWER_PASSWORD }}
+        run: |
+          # Only secret values are masked: masking a name such as "owner" would blank it out of
+          # every log line.
+          emit() { echo "$1=$2" >> "$GITHUB_ENV"; }
+          emit_secret() { echo "::add-mask::$2"; emit "$1" "$2"; }
+          emit E2E_DB_USERNAME "${E2E_DB_USERNAME:-auditnode}"
+          emit_secret E2E_DB_PASSWORD "${E2E_DB_PASSWORD:-Pw1$(openssl rand -hex 24)}"
+          emit_secret E2E_IDENTITY_SIGNING_KEY "${E2E_IDENTITY_SIGNING_KEY:-$(openssl rand -hex 32)}"
+          emit E2E_SYSTEM_ADMIN_USERNAME "${E2E_SYSTEM_ADMIN_USERNAME:-sysadmin}"
+          emit_secret E2E_SYSTEM_ADMIN_PASSWORD "${E2E_SYSTEM_ADMIN_PASSWORD:-Pw1$(openssl rand -hex 24)}"
+          emit E2E_OWNER_USERNAME "${E2E_OWNER_USERNAME:-owner}"
+          emit_secret E2E_OWNER_PASSWORD "${E2E_OWNER_PASSWORD:-Pw1$(openssl rand -hex 24)}"
+          emit E2E_WORKSPACE_ADMIN_USERNAME "${E2E_WORKSPACE_ADMIN_USERNAME:-managed}"
+          emit_secret E2E_WORKSPACE_ADMIN_PASSWORD "${E2E_WORKSPACE_ADMIN_PASSWORD:-Pw1$(openssl rand -hex 24)}"
+          emit E2E_LABEL_AUDITOR_USERNAME "${E2E_LABEL_AUDITOR_USERNAME:-editor}"
+          emit_secret E2E_LABEL_AUDITOR_PASSWORD "${E2E_LABEL_AUDITOR_PASSWORD:-Pw1$(openssl rand -hex 24)}"
+          emit E2E_FRAME_AUDITOR_USERNAME "${E2E_FRAME_AUDITOR_USERNAME:-secondowner}"
+          emit_secret E2E_FRAME_AUDITOR_PASSWORD "${E2E_FRAME_AUDITOR_PASSWORD:-Pw1$(openssl rand -hex 24)}"
+          emit E2E_VIEWER_USERNAME "${E2E_VIEWER_USERNAME:-viewer}"
+          emit_secret E2E_VIEWER_PASSWORD "${E2E_VIEWER_PASSWORD:-Pw1$(openssl rand -hex 24)}"
+
+      - name: Build the e2e stack
+        working-directory: AuditNode.Frontend
+        # `compose wait` fails with "no containers for project" for a service that `up` never
+        # created, so every service waited on below must also be in this `up` list.
+        run: |
+          docker compose -p auditnode-pr-e2e -f e2e/stack/docker-compose.yml up -d --build postgres migrations schema-views backend backend-peer backend-peer-ready app-bootstrap frontend frontend-ready frontend-image frontend-image-ready
+          docker compose -p auditnode-pr-e2e -f e2e/stack/docker-compose.yml wait backend-peer-ready frontend-ready frontend-image-ready
+
+      - name: Run fullstack suite
+        working-directory: AuditNode.Frontend
+        env:
+          CI: "true"
+          E2E_EXTERNAL_STACK: "1"
+          E2E_FRONTEND_URL: http://127.0.0.1:15173
+          E2E_BACKEND_URL: http://127.0.0.1:15000
+          E2E_BACKEND_PEER_URL: http://127.0.0.1:15001
+          E2E_FRONTEND_IMAGE_URL: http://127.0.0.1:15174
+        run: npx playwright test --project=fullstack --workers=1
+
+      - name: Show stack logs on failure
+        if: failure()
+        working-directory: AuditNode.Frontend
+        run: docker compose -p auditnode-pr-e2e -f e2e/stack/docker-compose.yml logs --no-color --tail=200
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: playwright-report-fullstack-chromium
+          path: AuditNode.Frontend/playwright-report/
+          retention-days: 7
