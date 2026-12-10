@@ -62,9 +62,12 @@ jobs:
           E2E_BROWSERS: all
         run: npx playwright test --project=mocked-${{ matrix.browser }}
 
-      - name: Build the e2e stack
-        working-directory: AuditNode.Frontend
-        env: &stack-env
+      # The stack is created and destroyed inside this job, so it needs no long-lived credentials.
+      # A repository secret with the same name still wins; otherwise each run mints its own values.
+      # The hex passwords satisfy the identity policy (8+ characters, no symbol required) and the
+      # 64-character signing key is above the 32-byte minimum. See e2e/stack/README.md.
+      - name: Prepare throwaway stack credentials
+        env:
           E2E_DB_USERNAME: ${{ secrets.E2E_DB_USERNAME }}
           E2E_DB_PASSWORD: ${{ secrets.E2E_DB_PASSWORD }}
           E2E_IDENTITY_SIGNING_KEY: ${{ secrets.E2E_IDENTITY_SIGNING_KEY }}
@@ -81,6 +84,29 @@ jobs:
           E2E_VIEWER_USERNAME: ${{ secrets.E2E_VIEWER_USERNAME }}
           E2E_VIEWER_PASSWORD: ${{ secrets.E2E_VIEWER_PASSWORD }}
         run: |
+          # Only secret values are masked: masking a name such as "owner" would blank it out of
+          # every log line.
+          emit() { echo "$1=$2" >> "$GITHUB_ENV"; }
+          emit_secret() { echo "::add-mask::$2"; emit "$1" "$2"; }
+          emit E2E_DB_USERNAME "${E2E_DB_USERNAME:-auditnode}"
+          emit_secret E2E_DB_PASSWORD "${E2E_DB_PASSWORD:-$(openssl rand -hex 32)}"
+          emit_secret E2E_IDENTITY_SIGNING_KEY "${E2E_IDENTITY_SIGNING_KEY:-$(openssl rand -hex 32)}"
+          emit E2E_SYSTEM_ADMIN_USERNAME "${E2E_SYSTEM_ADMIN_USERNAME:-sysadmin}"
+          emit_secret E2E_SYSTEM_ADMIN_PASSWORD "${E2E_SYSTEM_ADMIN_PASSWORD:-$(openssl rand -hex 32)}"
+          emit E2E_OWNER_USERNAME "${E2E_OWNER_USERNAME:-owner}"
+          emit_secret E2E_OWNER_PASSWORD "${E2E_OWNER_PASSWORD:-$(openssl rand -hex 32)}"
+          emit E2E_WORKSPACE_ADMIN_USERNAME "${E2E_WORKSPACE_ADMIN_USERNAME:-managed}"
+          emit_secret E2E_WORKSPACE_ADMIN_PASSWORD "${E2E_WORKSPACE_ADMIN_PASSWORD:-$(openssl rand -hex 32)}"
+          emit E2E_LABEL_AUDITOR_USERNAME "${E2E_LABEL_AUDITOR_USERNAME:-editor}"
+          emit_secret E2E_LABEL_AUDITOR_PASSWORD "${E2E_LABEL_AUDITOR_PASSWORD:-$(openssl rand -hex 32)}"
+          emit E2E_FRAME_AUDITOR_USERNAME "${E2E_FRAME_AUDITOR_USERNAME:-secondowner}"
+          emit_secret E2E_FRAME_AUDITOR_PASSWORD "${E2E_FRAME_AUDITOR_PASSWORD:-$(openssl rand -hex 32)}"
+          emit E2E_VIEWER_USERNAME "${E2E_VIEWER_USERNAME:-viewer}"
+          emit_secret E2E_VIEWER_PASSWORD "${E2E_VIEWER_PASSWORD:-$(openssl rand -hex 32)}"
+
+      - name: Build the e2e stack
+        working-directory: AuditNode.Frontend
+        run: |
           docker compose -p auditnode-cross-browser -f e2e/stack/docker-compose.yml up -d --build postgres migrations schema-views backend backend-peer app-bootstrap frontend frontend-image frontend-image-ready
           docker compose -p auditnode-cross-browser -f e2e/stack/docker-compose.yml wait backend-peer-ready frontend-ready frontend-image-ready
 
@@ -94,18 +120,6 @@ jobs:
           E2E_BACKEND_URL: http://127.0.0.1:15000
           E2E_BACKEND_PEER_URL: http://127.0.0.1:15001
           E2E_FRONTEND_IMAGE_URL: http://127.0.0.1:15174
-          E2E_SYSTEM_ADMIN_USERNAME: ${{ secrets.E2E_SYSTEM_ADMIN_USERNAME }}
-          E2E_SYSTEM_ADMIN_PASSWORD: ${{ secrets.E2E_SYSTEM_ADMIN_PASSWORD }}
-          E2E_OWNER_USERNAME: ${{ secrets.E2E_OWNER_USERNAME }}
-          E2E_OWNER_PASSWORD: ${{ secrets.E2E_OWNER_PASSWORD }}
-          E2E_WORKSPACE_ADMIN_USERNAME: ${{ secrets.E2E_WORKSPACE_ADMIN_USERNAME }}
-          E2E_WORKSPACE_ADMIN_PASSWORD: ${{ secrets.E2E_WORKSPACE_ADMIN_PASSWORD }}
-          E2E_LABEL_AUDITOR_USERNAME: ${{ secrets.E2E_LABEL_AUDITOR_USERNAME }}
-          E2E_LABEL_AUDITOR_PASSWORD: ${{ secrets.E2E_LABEL_AUDITOR_PASSWORD }}
-          E2E_FRAME_AUDITOR_USERNAME: ${{ secrets.E2E_FRAME_AUDITOR_USERNAME }}
-          E2E_FRAME_AUDITOR_PASSWORD: ${{ secrets.E2E_FRAME_AUDITOR_PASSWORD }}
-          E2E_VIEWER_USERNAME: ${{ secrets.E2E_VIEWER_USERNAME }}
-          E2E_VIEWER_PASSWORD: ${{ secrets.E2E_VIEWER_PASSWORD }}
         run: npx playwright test --project=fullstack-${{ matrix.browser }} --workers=1
 
       - name: Upload report
