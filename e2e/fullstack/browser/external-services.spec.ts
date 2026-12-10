@@ -1,6 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { actor, loginAs } from "../../fixtures/actors";
-import { crossBrowserGaps } from "../../fixtures/cross-browser";
 
 const backend = process.env.E2E_BACKEND_URL ?? "http://localhost:15000";
 
@@ -13,8 +12,7 @@ async function token(request: APIRequestContext) {
 }
 
 test.describe("External services", () => {
-  test("a recorded third-party service survives a reload and can be deleted", async ({ page, request, browserName }) => {
-    test.skip(browserName === "webkit", crossBrowserGaps.externalServicesHeading);
+  test("a recorded third-party service survives a reload and can be deleted", async ({ page, request }) => {
     const headers = await token(request);
     const name = `Stripe e2e ${Date.now()}`;
 
@@ -53,8 +51,7 @@ test.describe("External services", () => {
     await expect(page.getByRole("row", { name: new RegExp(name) })).toHaveCount(0, { timeout: 15_000 });
   });
 
-  test("a duplicate name is refused with a visible message", async ({ page, request, browserName }) => {
-    test.skip(browserName === "webkit", crossBrowserGaps.externalServicesHeading);
+  test("a duplicate name is refused with a visible message", async ({ page, request }) => {
     const headers = await token(request);
     const name = `Dup e2e ${Date.now()}`;
     await request.post(`${backend}/api/v1/external-services`, {

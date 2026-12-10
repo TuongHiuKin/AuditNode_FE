@@ -173,3 +173,6 @@ Thumbs.db
 # Playwright Test Output
 playwright-report/
 test-results/
+
+# Per-run self-signed certificate for the https e2e origin
+e2e/stack/tls/

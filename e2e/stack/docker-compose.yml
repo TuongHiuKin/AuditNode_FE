@@ -150,6 +150,31 @@ services:
       frontend:
         condition: service_started
 
+  # Opt-in (`--profile tls`): https in front of the dev server, so WebKit sends the Secure refresh
+  # cookie. Needs e2e/stack/tls/cert.pem and key.pem; see README.md.
+  frontend-tls:
+    image: nginx:1.27-alpine
+    profiles: ["tls"]
+    volumes:
+      - ./nginx-tls.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${E2E_TLS_DIR:-./tls}:/etc/nginx/tls:ro
+    ports:
+      - "127.0.0.1:${E2E_FRONTEND_TLS_PORT:-15443}:443"
+    depends_on:
+      frontend:
+        condition: service_started
+
+  frontend-tls-ready:
+    image: curlimages/curl:8.12.1
+    profiles: ["tls"]
+    # --insecure only for this readiness probe: the certificate is the throwaway one above.
+    # The proxy passes the Host header through and Vite refuses unknown hosts with a 403, so the
+    # probe presents the host a browser does instead of the service name.
+    command: ["--fail", "--silent", "--show-error", "--insecure", "--header", "Host: 127.0.0.1", "--retry", "30", "--retry-all-errors", "--retry-delay", "2", "https://frontend-tls/"]
+    depends_on:
+      frontend-tls:
+        condition: service_started
+
   # The production image, alongside the dev server above rather than instead of it.
   #
   # The dev server and the shipped image answer the same URLs but not with the same headers: the

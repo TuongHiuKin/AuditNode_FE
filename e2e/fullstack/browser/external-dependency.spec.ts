@@ -1,6 +1,5 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { actor, loginAs } from "../../fixtures/actors";
-import { crossBrowserGaps } from "../../fixtures/cross-browser";
 
 const backend = process.env.E2E_BACKEND_URL ?? "http://localhost:15000";
 
@@ -17,8 +16,7 @@ async function ownerHeaders(request: APIRequestContext) {
  * whole path: palette -> node -> edge -> request body -> persisted row.
  */
 test.describe("External service dependencies", () => {
-  test("an external service dropped on the canvas becomes a node", async ({ page, browserName }) => {
-    test.skip(browserName === "webkit", crossBrowserGaps.externalServiceDrag);
+  test("an external service dropped on the canvas becomes a node", async ({ page }) => {
     await loginAs(page, "owner");
     // loginAs asserts on the default landing page; the canvas is a client-side route,
     // so navigate after the session exists.

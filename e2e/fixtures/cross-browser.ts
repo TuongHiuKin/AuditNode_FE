@@ -1,37 +1,16 @@
 /**
- * Behaviour that differs in WebKit, recorded so the cross-browser job can skip it
- * with a reason instead of failing on the same known gap every night.
+ * Behaviour that differs in WebKit, recorded so a spec can skip or expect-fail it with a reason
+ * instead of failing on the same known gap every night.
  *
- * FE#93 measured every entry on WebKit 26.5 against the full e2e stack. All of them have the
- * same confirmed cause, so the notes below repeat it rather than each inventing one:
+ * FE#93 found that the API issues the refresh cookie as `Secure; SameSite=None; Path=/api/v1/auth`
+ * and WebKit refuses to attach a Secure cookie to a plain-http request, even to 127.0.0.1. On the
+ * old http e2e origin every reload or token refresh signed a WebKit user out.
  *
- *   The API issues the refresh cookie as `Secure; SameSite=None; Path=/api/v1/auth`. WebKit
- *   stores it but refuses to attach a Secure cookie to a plain-http request. The e2e stack
- *   serves http://127.0.0.1, so the cookie is never sent, `POST /api/v1/auth/refresh` answers
- *   401 "Refresh session is missing." on the first navigation after sign-in, and the app
- *   falls back to the sign-in screen. Chromium and Firefox do send it, which is why the same
- *   specs pass there.
- *
- * Evidence, not guesswork: the cookie is present in `context.cookies()` with `secure: true`
- * while `/api/v1/auth/refresh` returns 401; re-stamping the same cookie value with
- * `secure: false` makes each failing spec pass, including the palette drag and the iPhone 14
- * admin page, with no product change.
- *
- * This is a harness gap, not a product bug: on https the cookie is sent and the flows work.
- * The skips come out once the e2e stack is served over TLS (or the API stops marking the
- * cookie Secure on an http origin, which is a security decision and not part of FE#93).
+ * The cross-browser job now serves the suite over https (`--profile tls`, e2e/stack/nginx-tls.conf),
+ * so the cookie is sent and the desktop WebKit specs run without skips. The one entry left is for
+ * the `mobile-iphone` project, which still runs against the plain-http origin.
  */
 export const crossBrowserGaps = {
-  /** FE#93: http-only e2e origin, so the Secure refresh cookie is dropped (see above). */
-  adminUserHeading: "WebKit drops the Secure refresh cookie on the http e2e origin, so the page lands on sign-in.",
-  /** FE#93: same cause; the heading is only the readiness signal the spec waits for. */
-  externalServicesHeading: "WebKit drops the Secure refresh cookie on the http e2e origin, so the page lands on sign-in.",
-  /** FE#93: same cause; the second tab has no session because the first navigation lost it. */
-  concurrentSessionRestore: "WebKit drops the Secure refresh cookie on the http e2e origin, so a navigated tab is signed out.",
-  /** FE#93: same cause, after FE#92 fixes the fixture's 400. */
-  topologyExternalService: "WebKit drops the Secure refresh cookie on the http e2e origin, so the canvas is never reached.",
-  /** FE#93: same cause; the drag itself works once the session survives. */
-  externalServiceDrag: "WebKit drops the Secure refresh cookie on the http e2e origin, so the canvas is never reached.",
-  /** FE#93: same cause on the iPhone 14 preset. */
+  /** FE#93: same cause on the iPhone 14 preset, which is not served over https. */
   mobileAdminUsers: "WebKit drops the Secure refresh cookie on the http e2e origin, so /admin/users lands on sign-in.",
 } as const;
