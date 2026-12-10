@@ -64,8 +64,10 @@ jobs:
 
       # The stack is created and destroyed inside this job, so it needs no long-lived credentials.
       # A repository secret with the same name still wins; otherwise each run mints its own values.
-      # The hex passwords satisfy the identity policy (8+ characters, no symbol required) and the
-      # 64-character signing key is above the 32-byte minimum. See e2e/stack/README.md.
+      # Passwords must pass the API's identity policy: 8+ characters with an uppercase letter, a
+      # lowercase letter and a digit. Hex alone has no uppercase letter, so the backend refused to
+      # create the bootstrap admin and exited; the "Pw1" prefix supplies all three. The 64-character
+      # signing key is above the 32-byte minimum. See e2e/stack/README.md.
       - name: Prepare throwaway stack credentials
         env:
           E2E_DB_USERNAME: ${{ secrets.E2E_DB_USERNAME }}
@@ -89,25 +91,27 @@ jobs:
           emit() { echo "$1=$2" >> "$GITHUB_ENV"; }
           emit_secret() { echo "::add-mask::$2"; emit "$1" "$2"; }
           emit E2E_DB_USERNAME "${E2E_DB_USERNAME:-auditnode}"
-          emit_secret E2E_DB_PASSWORD "${E2E_DB_PASSWORD:-$(openssl rand -hex 32)}"
+          emit_secret E2E_DB_PASSWORD "${E2E_DB_PASSWORD:-Pw1$(openssl rand -hex 24)}"
           emit_secret E2E_IDENTITY_SIGNING_KEY "${E2E_IDENTITY_SIGNING_KEY:-$(openssl rand -hex 32)}"
           emit E2E_SYSTEM_ADMIN_USERNAME "${E2E_SYSTEM_ADMIN_USERNAME:-sysadmin}"
-          emit_secret E2E_SYSTEM_ADMIN_PASSWORD "${E2E_SYSTEM_ADMIN_PASSWORD:-$(openssl rand -hex 32)}"
+          emit_secret E2E_SYSTEM_ADMIN_PASSWORD "${E2E_SYSTEM_ADMIN_PASSWORD:-Pw1$(openssl rand -hex 24)}"
           emit E2E_OWNER_USERNAME "${E2E_OWNER_USERNAME:-owner}"
-          emit_secret E2E_OWNER_PASSWORD "${E2E_OWNER_PASSWORD:-$(openssl rand -hex 32)}"
+          emit_secret E2E_OWNER_PASSWORD "${E2E_OWNER_PASSWORD:-Pw1$(openssl rand -hex 24)}"
           emit E2E_WORKSPACE_ADMIN_USERNAME "${E2E_WORKSPACE_ADMIN_USERNAME:-managed}"
-          emit_secret E2E_WORKSPACE_ADMIN_PASSWORD "${E2E_WORKSPACE_ADMIN_PASSWORD:-$(openssl rand -hex 32)}"
+          emit_secret E2E_WORKSPACE_ADMIN_PASSWORD "${E2E_WORKSPACE_ADMIN_PASSWORD:-Pw1$(openssl rand -hex 24)}"
           emit E2E_LABEL_AUDITOR_USERNAME "${E2E_LABEL_AUDITOR_USERNAME:-editor}"
-          emit_secret E2E_LABEL_AUDITOR_PASSWORD "${E2E_LABEL_AUDITOR_PASSWORD:-$(openssl rand -hex 32)}"
+          emit_secret E2E_LABEL_AUDITOR_PASSWORD "${E2E_LABEL_AUDITOR_PASSWORD:-Pw1$(openssl rand -hex 24)}"
           emit E2E_FRAME_AUDITOR_USERNAME "${E2E_FRAME_AUDITOR_USERNAME:-secondowner}"
-          emit_secret E2E_FRAME_AUDITOR_PASSWORD "${E2E_FRAME_AUDITOR_PASSWORD:-$(openssl rand -hex 32)}"
+          emit_secret E2E_FRAME_AUDITOR_PASSWORD "${E2E_FRAME_AUDITOR_PASSWORD:-Pw1$(openssl rand -hex 24)}"
           emit E2E_VIEWER_USERNAME "${E2E_VIEWER_USERNAME:-viewer}"
-          emit_secret E2E_VIEWER_PASSWORD "${E2E_VIEWER_PASSWORD:-$(openssl rand -hex 32)}"
+          emit_secret E2E_VIEWER_PASSWORD "${E2E_VIEWER_PASSWORD:-Pw1$(openssl rand -hex 24)}"
 
       - name: Build the e2e stack
         working-directory: AuditNode.Frontend
+        # `compose wait` fails with "no containers for project" for a service that `up` never
+        # created, so every service waited on below must also be in this `up` list.
         run: |
-          docker compose -p auditnode-cross-browser -f e2e/stack/docker-compose.yml up -d --build postgres migrations schema-views backend backend-peer app-bootstrap frontend frontend-image frontend-image-ready
+          docker compose -p auditnode-cross-browser -f e2e/stack/docker-compose.yml up -d --build postgres migrations schema-views backend backend-peer backend-peer-ready app-bootstrap frontend frontend-ready frontend-image frontend-image-ready
           docker compose -p auditnode-cross-browser -f e2e/stack/docker-compose.yml wait backend-peer-ready frontend-ready frontend-image-ready
 
       - name: Run fullstack suite
@@ -121,6 +125,11 @@ jobs:
           E2E_BACKEND_PEER_URL: http://127.0.0.1:15001
           E2E_FRONTEND_IMAGE_URL: http://127.0.0.1:15174
         run: npx playwright test --project=fullstack-${{ matrix.browser }} --workers=1
+
+      - name: Show stack logs on failure
+        if: failure()
+        working-directory: AuditNode.Frontend
+        run: docker compose -p auditnode-cross-browser -f e2e/stack/docker-compose.yml logs --no-color --tail=200
 
       - name: Upload report
         if: always()
