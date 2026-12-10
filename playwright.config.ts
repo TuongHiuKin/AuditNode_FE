@@ -46,7 +46,9 @@ export default defineConfig({
     baseURL,
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
-    ignoreHTTPSErrors: false,
+    // Only the cross-browser job sets this, for the per-run self-signed certificate on the
+    // https e2e origin (e2e/stack/nginx-tls.conf). Everywhere else certificates are verified.
+    ignoreHTTPSErrors: process.env.E2E_IGNORE_HTTPS_ERRORS === '1',
   },
 
   /* Configure projects for major browsers */
