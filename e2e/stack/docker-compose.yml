@@ -172,6 +172,9 @@ services:
   frontend-image-ready:
     image: curlimages/curl:8.12.1
     command: ["--fail", "--silent", "--show-error", "--retry", "30", "--retry-all-errors", "--retry-delay", "2", "http://frontend-image/"]
+    depends_on:
+      frontend-image:
+        condition: service_started
 
   playwright:
     image: mcr.microsoft.com/playwright:v1.61.1-noble
