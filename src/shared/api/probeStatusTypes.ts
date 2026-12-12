@@ -51,3 +51,13 @@ export interface ProbeSettingsInput {
 export function hasNeverBeenChecked(row: ProbeStatus): boolean {
   return row.status === PROBE_STATUSES.UNKNOWN && !row.checkedAt;
 }
+
+/** One transition pushed on the hub's `probeStatusChanged` event. */
+export interface ProbeStatusChange {
+  portMappingId: string;
+  oldStatus: string;
+  newStatus: string;
+  latencyMs: number | null;
+  checkedAt: string | null;
+  changedAt: string | null;
+}
