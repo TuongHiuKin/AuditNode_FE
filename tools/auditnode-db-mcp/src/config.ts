@@ -48,7 +48,7 @@ export function loadConfig(
   environment: NodeJS.ProcessEnv = process.env,
 ): AuditNodeDbConfig {
   if (environment === process.env && !environmentLoaded) {
-    loadDotEnv({ path: resolve(projectDirectory, ".env.local") });
+    loadDotEnv({ path: resolve(projectDirectory, ".env.local"), quiet: true });
     environmentLoaded = true;
   }
 
