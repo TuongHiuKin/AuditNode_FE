@@ -60,14 +60,14 @@ jobs:
           [[ "$RELEASED_FRONTEND_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "released_frontend_sha must be a full lowercase commit SHA"; exit 1; }
 
       - name: Checkout pinned frontend
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.frontend_sha }}
           path: AuditNode.Frontend
           persist-credentials: false
 
       - name: Checkout pinned backend
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.backend_repository }}
           ref: ${{ inputs.backend_sha }}
@@ -76,7 +76,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout approved released contract baseline
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.released_frontend_sha }}
           path: AuditNode.Frontend.Released
@@ -179,14 +179,14 @@ jobs:
 
     steps:
       - name: Checkout pinned frontend
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.frontend_sha }}
           path: AuditNode.Frontend
           persist-credentials: false
 
       - name: Checkout pinned backend
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ inputs.backend_repository }}
           ref: ${{ inputs.backend_sha }}

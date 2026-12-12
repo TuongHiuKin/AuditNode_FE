@@ -24,13 +24,13 @@ jobs:
       # The e2e stack builds the API from ../../../AuditNode.Backend, so both repositories are
       # checked out side by side in the same layout as a developer machine.
       - name: Checkout frontend
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: AuditNode.Frontend
           persist-credentials: false
 
       - name: Checkout backend
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ${{ vars.AUDITNODE_BACKEND_REPOSITORY || 'TuongHiuKin/AuditNode_BE' }}
           ref: main
