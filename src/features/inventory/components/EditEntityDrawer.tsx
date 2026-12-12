@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Schemas } from "@/shared/api/client";
 import { ServerService } from "@/services/serverService";
 import { ApplicationService } from "@/services/applicationService";
+import { ProbeSettingsPanel } from "@/features/inventory/components/ProbeSettingsPanel";
 import type { ApplicationDeployment, ApplicationLabel, UpdateApplicationRequest } from "@/shared/api/applicationTypes";
 
 interface EditEntityDrawerProps {
@@ -427,6 +428,8 @@ export function EditEntityDrawer({
                           </div>
                         </div>
                       )}
+
+                      <ProbeSettingsPanel portMappingId={selectedMappingId} />
 
                       <div>
                         <label htmlFor="serverIdSearch" className="block text-xs font-bold text-foreground uppercase mb-2 tracking-wide font-label">Target Server</label>
