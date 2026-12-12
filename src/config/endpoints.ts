@@ -45,6 +45,11 @@ export const API_ENDPOINTS = {
     USER_CATALOG: (id: string) => `/api/v1/admin/users/${id}/catalog`,
     USER_GRANTS: (id: string) => `/api/v1/admin/users/${id}/grants`,
   },
+  PROBE_STATUS: {
+    BASE: "/api/v1/probe-status",
+    HISTORY: (id: string) => `/api/v1/probe-status/${id}/history`,
+    SETTINGS: (id: string) => `/api/v1/probe-status/${id}/settings`,
+  },
   INVENTORY: {
     IMPORT_TEMPLATE: "/api/v1/inventory/import-template",
     IMPORT: "/api/v1/inventory/import",
