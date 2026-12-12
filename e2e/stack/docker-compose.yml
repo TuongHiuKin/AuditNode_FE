@@ -104,7 +104,7 @@ services:
         condition: service_started
 
   app-bootstrap:
-    image: node:20-alpine
+    image: node:24-alpine
     working_dir: /bootstrap
     command: ["node", "bootstrap-app.mjs"]
     volumes:
@@ -128,7 +128,7 @@ services:
         condition: service_completed_successfully
 
   frontend:
-    image: node:20-alpine
+    image: node:24-alpine
     working_dir: /app
     command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0"]
     environment:
