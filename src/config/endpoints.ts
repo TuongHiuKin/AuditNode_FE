@@ -47,6 +47,7 @@ export const API_ENDPOINTS = {
   },
   PROBE_STATUS: {
     BASE: "/api/v1/probe-status",
+    HUB: "/api/v1/probe-status/hub",
     HISTORY: (id: string) => `/api/v1/probe-status/${id}/history`,
     SETTINGS: (id: string) => `/api/v1/probe-status/${id}/settings`,
   },
