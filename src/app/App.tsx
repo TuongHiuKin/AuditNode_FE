@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { router } from "@/app/routes";
 import { AuthProvider, useAuth } from "@/shared/auth/AuthContext";
+import { ProbeStatusHubBridge } from "@/app/ProbeStatusHubBridge";
 import { registerSessionCacheClearer } from "@/shared/auth/authStore";
 import { CatalogAccessProvider } from "@/shared/catalog/CatalogAccessContext";
 
@@ -24,6 +25,7 @@ export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
+        <ProbeStatusHubBridge />
         <AuthenticatedApplication />
       </AuthProvider>
     </QueryClientProvider>

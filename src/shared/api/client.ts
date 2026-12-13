@@ -34,7 +34,7 @@ interface ErrorResponse {
   errors?: unknown;
 }
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "https://localhost:7126";
+export const API_BASE = import.meta.env.VITE_API_BASE_URL || "https://localhost:7126";
 const AUTH_REFRESH_EXCLUSIONS = new Set([
   "/api/v1/auth/login",
   "/api/v1/auth/register",
@@ -100,7 +100,7 @@ apiClient.interceptors.response.use(
   responseInterceptorErrorHandler,
 );
 
-function refreshAccessToken() {
+export function refreshAccessToken() {
   if (!refreshInFlight) {
     // Queued inside a Web Lock so a second tab cannot replay a token this tab is spending.
     refreshInFlight = withRefreshLock(() =>
