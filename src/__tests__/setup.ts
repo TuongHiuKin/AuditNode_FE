@@ -1,7 +1,8 @@
 // Global test setup — imported by vitest before every test file.
-// Extends vitest's `expect` with @testing-library/jest-dom matchers
+// Extends vitest's `expect` with @testing-library/jest-dom matchers.
 // (e.g. toBeInTheDocument, toHaveTextContent, toBeVisible, etc.)
-import "@testing-library/jest-dom";
+// The `/vitest` entry augments vitest's own matcher types; Vitest 5 no longer reads `jest.Matchers`.
+import "@testing-library/jest-dom/vitest";
 import { vi } from "vitest";
 import { setAuthenticatedSession } from "@/shared/auth/authStore";
 
