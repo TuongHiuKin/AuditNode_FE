@@ -7,7 +7,7 @@ import {
   type NodeTypes,
   BackgroundVariant,
 } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
+import "@xyflow/react/style.css";
 
 import { TopologyServerNode } from "@/features/dependency-graph/components/TopologyServerNode";
 import { TopologyLabelGroupNode } from "@/features/dependency-graph/components/TopologyLabelGroupNode";
@@ -67,7 +67,7 @@ export function TopologyCanvas({
         defaultEdgeOptions={defaultEdgeOptions}
         fitView
         className="bg-background"
-        colorMode="dark"
+        forceColorMode="dark"
         minZoom={0.1}
         maxZoom={1.5}
         nodesDraggable={false}
