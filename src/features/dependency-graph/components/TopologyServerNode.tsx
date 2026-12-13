@@ -2,14 +2,42 @@ import { Server as ServerIcon, ChevronDown, ChevronUp, Boxes, Link2 } from "luci
 import { Handle, Position, NodeProps, useReactFlow } from "@xyflow/react";
 import { useState, useEffect } from "react";
 import type { TopologyServerNode as TopologyServerNodeData } from "@/features/dependency-graph/topology-types";
+import { summarizeServerStatus, type ServerStatus, type ServerStatusSummary } from "@/features/dependency-graph/status/probeStatusView";
+import { useProbeStatusView } from "@/features/dependency-graph/status/useProbeStatusView";
+import type { ProbeStatus } from "@/shared/api/probeStatusTypes";
 import { TopologyAppCard } from "@/features/dependency-graph/components/TopologyAppCard";
 
+
+const SERVER_DOT_COLOR: Record<ServerStatus, string> = {
+  UP: "bg-success",
+  DEGRADED: "bg-warning",
+  DOWN: "bg-danger",
+  UNKNOWN: "bg-muted-foreground/50",
+};
+
+/** A server is green only when every probed port answers; the word carries the state. */
+function ServerStatusBadge({ summary }: { summary: ServerStatusSummary }) {
+  return (
+    <span
+      role="img"
+      className="flex items-center gap-1 shrink-0"
+      aria-label={`Server status ${summary.status}: ${summary.upCount} up, ${summary.downCount} down, ${summary.probedCount} probed`}
+    >
+      <span className={`h-2 w-2 rounded-full ring-2 ring-black/30 ${SERVER_DOT_COLOR[summary.status]}`} />
+      <span className="text-[9px] font-label font-bold uppercase tracking-wider text-muted-foreground">{summary.status}</span>
+    </span>
+  );
+}
 export function TopologyServerNode({ id, data }: NodeProps<TopologyServerNodeData>) {
   const { setNodes } = useReactFlow();
   const [isHighlighted, setIsHighlighted] = useState(false);
   const [isHoveredGhost, setIsHoveredGhost] = useState(false);
 
+  const { byPort } = useProbeStatusView();
   const apps = (data as any).apps || [];
+  const serverRows = apps.map((app: any) => byPort.get(app.portMappingId)).filter((row: ProbeStatus | undefined): row is ProbeStatus => Boolean(row));
+  const serverSummary = summarizeServerStatus(serverRows);
+  const showServerStatus = serverRows.some((row: ProbeStatus) => row.probeEnabled);
   const appCount = apps.length || (data as any).appCount || 0;
 
   const toggleExpand = (e: React.MouseEvent) => {
@@ -128,6 +156,7 @@ export function TopologyServerNode({ id, data }: NodeProps<TopologyServerNodeDat
           <span className="text-[10px] font-bold text-primary-strong font-label">{appCount}</span>
         </div>
 
+        {showServerStatus && <ServerStatusBadge summary={serverSummary} />}
         {/* External Badge */}
         {!isGhost && (
           <div 
@@ -180,6 +209,7 @@ export function TopologyServerNode({ id, data }: NodeProps<TopologyServerNodeDat
           <span className="text-[9px] font-label text-muted-foreground uppercase tracking-wider">
             {appCount} app{appCount !== 1 ? "s" : ""}
           </span>
+          {showServerStatus && <ServerStatusBadge summary={serverSummary} />}
           <ChevronUp
             size={14}
             className="text-muted-foreground group-hover:text-primary-strong transition-colors"

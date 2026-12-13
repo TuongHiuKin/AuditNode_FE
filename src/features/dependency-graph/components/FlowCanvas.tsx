@@ -22,6 +22,8 @@ import { RemovableEdge } from "@/features/dependency-graph/components/RemovableE
 import { FloatingSmoothStepEdge } from "@/features/dependency-graph/components/FloatingSmoothStepEdge";
 import { RestrictedNode } from "@/features/dependency-graph/components/RestrictedNode";
 import { ExternalServiceNode } from "@/features/dependency-graph/components/ExternalServiceNode";
+import { LiveStatusLegend } from "@/features/dependency-graph/status/LiveStatusLegend";
+import { useProbeStatusView } from "@/features/dependency-graph/status/useProbeStatusView";
 
 const defaultEdgeOptions: DefaultEdgeOptions = {
   type: 'floatingSmooth',
@@ -85,6 +87,7 @@ export function FlowCanvas({
   readOnly = false,
   canEditStructure = false,
 }: FlowCanvasProps) {
+  const { rows: probeRows, stale: probeStale } = useProbeStatusView();
   const handleDeleteEdge = useCallback((edgeId: string) => {
     onEdgesChange?.(new EdgeChangeset([{ id: edgeId, type: "remove" }]));
   }, [onEdgesChange]);
@@ -148,6 +151,10 @@ export function FlowCanvas({
           }}
         />
       )}
+
+      <div className="absolute bottom-3 left-3 z-10">
+        <LiveStatusLegend rows={probeRows} stale={probeStale} />
+      </div>
 
       <ReactFlow
         nodes={effectiveNodes}

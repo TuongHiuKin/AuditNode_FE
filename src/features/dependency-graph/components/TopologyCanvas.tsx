@@ -13,6 +13,8 @@ import { TopologyServerNode } from "@/features/dependency-graph/components/Topol
 import { TopologyLabelGroupNode } from "@/features/dependency-graph/components/TopologyLabelGroupNode";
 import { TopologyExternalServiceNode } from "@/features/dependency-graph/components/TopologyExternalServiceNode";
 import { GraphToolbar } from "@/features/dependency-graph/components/GraphToolbar";
+import { LiveStatusLegend } from "@/features/dependency-graph/status/LiveStatusLegend";
+import { useProbeStatusView } from "@/features/dependency-graph/status/useProbeStatusView";
 
 const defaultEdgeOptions: DefaultEdgeOptions = {
   type: 'default',
@@ -39,6 +41,7 @@ export function TopologyCanvas({
   onNodeDoubleClick,
   isLoading,
 }: TopologyCanvasProps) {
+  const { rows: probeRows, stale: probeStale } = useProbeStatusView();
   const nodeTypes: NodeTypes = useMemo(() => ({
     topologyServerNode: TopologyServerNode,
     topologyLabelGroupNode: TopologyLabelGroupNode,
@@ -55,6 +58,10 @@ export function TopologyCanvas({
           </div>
         </div>
       )}
+
+      <div className="absolute bottom-3 left-3 z-10">
+        <LiveStatusLegend rows={probeRows} stale={probeStale} />
+      </div>
 
       <ReactFlow
         nodes={nodes}

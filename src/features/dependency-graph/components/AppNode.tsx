@@ -1,11 +1,15 @@
 import { Handle, Position, NodeProps } from "@xyflow/react";
 import { CreditCard, Shield, Database, Zap, Globe } from "lucide-react";
 import { AppNode as AppNodeModel } from "@/features/dependency-graph/types";
+import { ProbeStatusDot } from "@/features/dependency-graph/status/ProbeStatusDot";
+import { useProbeStatusView } from "@/features/dependency-graph/status/useProbeStatusView";
 
 const ICONS: Record<string, any> = { CreditCard, Shield, Database, Zap, Globe };
 
 export function AppNode({ data, selected }: NodeProps<AppNodeModel>) {
   const Icon = ICONS[data.app.icon] || Globe;
+  const { byPort } = useProbeStatusView();
+  const statusRow = byPort.get(data.app.portMappingId);
   return (
     <div
       className={`group relative flex items-center gap-3 p-1.5 pr-4 rounded-none bg-surface transition-all duration-200 ease-in-out select-none border ${
@@ -45,6 +49,7 @@ export function AppNode({ data, selected }: NodeProps<AppNodeModel>) {
         <span className="text-[8px] font-label text-muted-foreground/50 font-bold uppercase tracking-tight leading-none mt-0.5">{data.app.protocol}</span>
       </div>
       <div className="h-4 w-px bg-border shrink-0" />
+      {statusRow && <ProbeStatusDot row={statusRow} />}
       <span className="text-xs font-medium text-foreground/90 truncate flex-1 font-body">
         {data.app.appName}
       </span>
