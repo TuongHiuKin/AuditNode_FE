@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { ProbeStatus } from "@/shared/api/probeStatusTypes";
 import {
   describeCheckedAt,
+  isPortDown,
   isLiveStatusOn,
   portStatusOf,
   statusAriaLabel,
@@ -96,5 +97,21 @@ describe("statusAriaLabel", () => {
     expect(statusAriaLabel(row(), now)).toBe("Port 8080 status UP, 12 ms, checked 12 s ago");
     expect(statusAriaLabel(row({ status: "DOWN", latencyMs: null, checkedAt: null }), now))
       .toBe("Port 8080 status DOWN, latency unknown, never checked");
+  });
+});
+
+describe("isPortDown", () => {
+  it("is true only for a probed port whose last result is DOWN", () => {
+    expect(isPortDown(row({ status: "DOWN" }))).toBe(true);
+  });
+
+  it("is false once probing is turned off, even if the last result was DOWN", () => {
+    expect(isPortDown(row({ status: "DOWN", probeEnabled: false }))).toBe(false);
+  });
+
+  it("is false for a port that is up or unknown", () => {
+    expect(isPortDown(row({ status: "UP" }))).toBe(false);
+    expect(isPortDown(row({ status: "UNKNOWN" }))).toBe(false);
+    expect(isPortDown(undefined)).toBe(false);
   });
 });

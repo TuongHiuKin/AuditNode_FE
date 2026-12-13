@@ -21,6 +21,13 @@ export function portStatusOf(row: ProbeStatus | undefined): PortStatus {
   return "UNKNOWN";
 }
 
+/** Red is only ever drawn for a port that is still probed and answered DOWN: turning probing
+ * off keeps the last result in the row, and a hidden dot must not leave a red edge behind. */
+export function isPortDown(row: ProbeStatus | undefined): boolean {
+  if (!row) return false;
+  return row.probeEnabled && portStatusOf(row) === "DOWN";
+}
+
 /** A port counts as probed only when probing is on and a result has arrived. */
 export function isProbed(row: ProbeStatus): boolean {
   return row.probeEnabled && row.checkedAt !== null;

@@ -12,7 +12,7 @@ import {
 import { X } from "lucide-react";
 import { getEdgeParams } from '@/features/dependency-graph/utils/floatingEdgeUtils';
 import { useProbeStatusView } from '@/features/dependency-graph/status/useProbeStatusView';
-import { portStatusOf } from '@/features/dependency-graph/status/probeStatusView';
+import { isPortDown } from '@/features/dependency-graph/status/probeStatusView';
 
 export function FloatingSmoothStepEdge({
   id,
@@ -33,7 +33,7 @@ export function FloatingSmoothStepEdge({
     return null;
   }
   const targetPortId = (targetNode.data as { app?: { portMappingId?: string } } | undefined)?.app?.portMappingId;
-  const targetDown = targetPortId ? portStatusOf(byPort.get(targetPortId)) === "DOWN" : false;
+  const targetDown = targetPortId ? isPortDown(byPort.get(targetPortId)) : false;
 
   const { sx, sy, tx, ty, sourcePos, targetPos } = getEdgeParams(sourceNode, targetNode);
 
