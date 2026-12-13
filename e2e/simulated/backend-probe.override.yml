@@ -1,16 +1,13 @@
-# Applied on top of e2e/stack/docker-compose.yml for the simulated-status run only: the two
-# backends join the simulated network, and probing is allowed for that one subnet with a short
-# interval. Defaults stay 30 s and an empty allow-list everywhere else.
+# Applied on top of e2e/stack/docker-compose.yml for the simulated-status run only: `backend`
+# joins the simulated network, and probing is allowed for that one subnet with a short interval.
+# Defaults stay 30 s and an empty allow-list everywhere else.
+#
+# Exactly one instance probes. Each instance keeps its own in-memory set of SignalR connections and
+# this stack has no backplane, so a second probing instance can commit the transition and publish it
+# to a connection list the browser is not on; the open canvas then never hears about it. The peer
+# keeps the default empty allow-list, so it never probes.
 services:
   backend:
-    networks:
-      default: {}
-      probe: {}
-    environment:
-      RuntimeProbe__AllowedRanges__0: 10.213.77.0/24
-      RuntimeProbe__IntervalSeconds: "3"
-      RuntimeProbe__TimeoutSeconds: "2"
-  backend-peer:
     networks:
       default: {}
       probe: {}
