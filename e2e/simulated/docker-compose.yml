@@ -1,0 +1,31 @@
+# Three tiny services the prober can reach, on a network whose subnet is pinned here and
+# allowed by the backend override. Nothing else may be probed.
+name: auditnode-simulated
+
+networks:
+  probe:
+    name: auditnode-probe-net
+    ipam:
+      config:
+        - subnet: 10.213.77.0/24
+
+services:
+  web:
+    image: nginx:1.27-alpine
+    networks:
+      probe:
+        ipv4_address: 10.213.77.11
+
+  api:
+    image: node:24-alpine
+    command: ["node", "-e", "require(\"net\").createServer((socket) => socket.end(\"ok\")).listen(8081, \"0.0.0.0\")"]
+    networks:
+      probe:
+        ipv4_address: 10.213.77.12
+
+  queue:
+    image: node:24-alpine
+    command: ["node", "-e", "require(\"net\").createServer((socket) => socket.end(\"ok\")).listen(9092, \"0.0.0.0\")"]
+    networks:
+      probe:
+        ipv4_address: 10.213.77.13

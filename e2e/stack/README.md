@@ -141,3 +141,18 @@ Published images are tagged with their respective commit SHA, not `latest`. The 
 - `smoke-production`: remote read-only health and frontend checks, plus optional canary login and `/auth/me`. It contains no catalog, identity, graph, or permission mutation.
 
 Use `npm run test:e2e:list` to audit classification and `npm run test:e2e -- --project=<name>` to run one boundary explicitly. Deployment smoke is also available through the environment-protected `Deployment Smoke` workflow.
+
+## Simulated live status
+
+`npm run e2e:simulated` runs the live-status spec against a throw-away stack: three tiny services (`web`, `api`, `queue`) on a pinned `auditnode-probe-net` network, this stack started with `e2e/simulated/backend-probe.override.yml` (probing on, 3 s interval, one allowed range), a seed script, then `e2e/simulated/live-status.spec.ts`. The seed registers the three services through the public API as the `owner` actor, so source the e2e environment file first: `run.mjs` passes its own `process.env` to compose, to `seed.mjs` and to Playwright, and nothing here reads a `.env` file.
+
+Host ports are pinned so a run never collides with the default stack: PostgreSQL `21432`, backend `21000`, backend peer `21001`, frontend `21173`, published frontend image `21174`. The probe network is pinned to `10.213.77.0/24` (`.11`-`.13`); if a local network already owns part of that range, change the subnet in `e2e/simulated/docker-compose.yml` and `e2e/simulated/backend-probe.override.yml` together, because `docker compose` refuses to create an overlapping pool.
+
+The spec stops and starts the `api` container and asserts that the port dot and the server badge turn DOWN and back UP without a page reload. Only `backend` probes: the stack has no SignalR backplane, and each API instance keeps its own in-memory connection list, so a second probing instance would publish the transition to a list the browser is not on.
+
+Both stacks are torn down when the spec finishes. `E2E_SIM_KEEP=1 npm run e2e:simulated` leaves them running for inspection; clean up by hand afterwards:
+
+```bash
+docker compose -p auditnode-sim -f e2e/stack/docker-compose.yml -f e2e/simulated/backend-probe.override.yml down -v
+docker compose -f e2e/simulated/docker-compose.yml down -v
+```
