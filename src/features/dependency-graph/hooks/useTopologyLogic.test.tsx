@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useTopologyLogic } from "@/features/dependency-graph/hooks/useTopologyLogic";
 import apiClient from "@/shared/api/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ReactFlowProvider } from "@xyflow/react";
+import { NodeChangeset, ReactFlowProvider } from "@xyflow/react";
 import React from "react";
 import { CatalogAccessProvider, useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
 
@@ -247,7 +247,7 @@ describe("useTopologyLogic (Isolated)", () => {
     // Expanding a server changes its width, which triggers performLayout again. A layout that
     // only returned servers would silently drop the external node here.
     act(() => {
-      result.current.onNodesChange([{ id: "s1", type: "dimensions", dimensions: { width: 400, height: 260 } }]);
+      result.current.onNodesChange(new NodeChangeset([{ id: "s1", type: "dimensions", dimensions: { width: 400, height: 260 } }]));
     });
 
     await waitFor(() => {

@@ -7,8 +7,9 @@ import {
   type NodeTypes,
   BackgroundVariant,
   MarkerType,
+  EdgeChangeset,
 } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
+import "@xyflow/react/style.css";
 
 import { AppNode } from "@/features/dependency-graph/components/AppNode";
 import { ServerGroupNode } from "@/features/dependency-graph/components/ServerGroupNode";
@@ -48,7 +49,7 @@ interface FlowCanvasProps {
   onQuickAdd?: () => void;
   onAddGroup?: () => void;
   onAddBoundaryFrame?: () => void;
-  onNodeDragStop?: (event: React.MouseEvent, node: any) => void;
+  onNodeDragStop?: (event: MouseEvent | TouchEvent, node: any) => void;
   drawingMode?: 'server' | 'groupBox' | 'boundaryFrame' | null;
   drawBox?: { 
     screenStartX: number; screenStartY: number; screenCurrentX: number; screenCurrentY: number;
@@ -85,7 +86,7 @@ export function FlowCanvas({
   canEditStructure = false,
 }: FlowCanvasProps) {
   const handleDeleteEdge = useCallback((edgeId: string) => {
-    onEdgesChange?.([{ id: edgeId, type: "remove" }]);
+    onEdgesChange?.(new EdgeChangeset([{ id: edgeId, type: "remove" }]));
   }, [onEdgesChange]);
   const effectiveNodes = useMemo(() => nodes.map((node: any) => {
     const restricted = node.type === "restricted" || node.data?.isRestricted;
@@ -172,7 +173,7 @@ export function FlowCanvas({
         connectionRadius={30}
         fitView
         className="bg-background"
-        colorMode="dark"
+        forceColorMode="dark"
         minZoom={0.2}
         maxZoom={2}
         panOnDrag={!drawingMode}

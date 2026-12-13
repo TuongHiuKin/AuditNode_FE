@@ -76,7 +76,7 @@ function DependencyManagerContent() {
             const targetNode = reactFlowInstance.getNode(entityId);
             if (targetNode) {
               onSelectionChange({ nodes: [targetNode], edges: [] });
-              reactFlowInstance.fitView({ nodes: [{ id: entityId }], duration: 800, padding: 0.5 });
+              reactFlowInstance.fitView({ nodes: [{ id: entityId }], duration: 800, padding: "50%" });
             }
           }, 500);
         });

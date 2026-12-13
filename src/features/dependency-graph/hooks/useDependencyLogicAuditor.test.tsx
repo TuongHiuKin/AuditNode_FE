@@ -1,7 +1,7 @@
 import React from "react";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ReactFlowProvider } from "@xyflow/react";
+import { EdgeChangeset, NodeChangeset, ReactFlowProvider } from "@xyflow/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useDependencyLogic } from "@/features/dependency-graph/hooks/useDependencyLogic";
 import apiClient from "@/shared/api/client";
@@ -142,12 +142,12 @@ describe("useDependencyLogic Auditor commands", () => {
     const { result } = renderHook(() => useDependencyLogic(), { wrapper });
     await waitFor(() => expect(result.current.nodes.some((node) => node.id === mappingId)).toBe(true));
 
-    act(() => result.current.onNodesChange([{
+    act(() => result.current.onNodesChange(new NodeChangeset([{
       type: "position",
       id: mappingId,
       position: { x: 40, y: 50 },
       dragging: false,
-    }]));
+    }])));
     await act(async () => result.current.handleSaveNetworkState());
     await act(async () => result.current.handleSync());
 
@@ -181,7 +181,7 @@ describe("useDependencyLogic Auditor commands", () => {
     const { result } = renderHook(() => useDependencyLogic(), { wrapper });
     await waitFor(() => expect(result.current.edges.some((edge) => edge.id === edgeId)).toBe(true));
 
-    act(() => result.current.onEdgesChange([{ type: "remove", id: edgeId }]));
+    act(() => result.current.onEdgesChange(new EdgeChangeset([{ type: "remove", id: edgeId }])));
     await act(async () => result.current.handleSaveNetworkState());
 
     expect(apiClient.post).toHaveBeenCalledWith(
@@ -203,12 +203,12 @@ describe("useDependencyLogic Auditor commands", () => {
     const { result } = renderHook(() => useDependencyLogic(), { wrapper });
     await waitFor(() => expect(result.current.nodes.some((node) => node.id === frameId)).toBe(true));
 
-    act(() => result.current.onNodesChange([{
+    act(() => result.current.onNodesChange(new NodeChangeset([{
       type: "dimensions",
       id: frameId,
       dimensions: { width: 600, height: 400 },
       setAttributes: true,
-    }]));
+    }])));
     await act(async () => result.current.handleSaveNetworkState());
 
     expect(apiClient.post).not.toHaveBeenCalled();

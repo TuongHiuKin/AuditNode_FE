@@ -8,11 +8,9 @@ import {
   type Node,
   type InternalNode,
   type Edge,
-  type EdgeChange,
+  EdgeChangeset,
   type Connection,
-  applyNodeChanges,
-  applyEdgeChanges,
-  type NodeChange
+  NodeChangeset,
 } from "@xyflow/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import apiClient, { type Schemas } from "@/shared/api/client";
@@ -60,38 +58,38 @@ export function useDependencyLogic() {
   const canEditGraph = view === "mine" || nodes.some((node) => node.data?.canEdit === true);
   const isAuditor = view === "shared" && canEditGraph;
   const onNodesChange = useCallback(
-    (changes: NodeChange<Node>[]) => {
+    (changes: NodeChangeset<Node>) => {
       const allowedChanges = view === "shared"
-        ? changes.filter((change) => "id" in change && nodes.some((node) => node.id === change.id && node.data?.canEdit === true))
+        ? new NodeChangeset(changes.toArray().filter((change) => "id" in change && nodes.some((node) => node.id === change.id && node.data?.canEdit === true)))
         : changes;
       if (isAuditor) {
-        allowedChanges.forEach((change) => {
+        for (const change of allowedChanges) {
           if (change.type === "position" || (change.type === "dimensions" && change.resizing === true)) {
             (pendingChangesRef.current.changedNodeIds as Set<string>).add(change.id);
           } else if (change.type === "remove") {
             (pendingChangesRef.current.deletedNodeIds as Set<string>).add(change.id);
             (pendingChangesRef.current.changedNodeIds as Set<string>).delete(change.id);
           }
-        });
+        }
       }
-      setNodes((current) => applyNodeChanges(allowedChanges, current));
+      setNodes((current) => allowedChanges.applyTo(current));
     },
     [isAuditor, nodes, view]
   );
   const [edges, setEdges] = useEdgesState<Edge>([]);
-  const onEdgesChange = useCallback((changes: EdgeChange<Edge>[]) => {
+  const onEdgesChange = useCallback((changes: EdgeChangeset<Edge>) => {
     const allowedChanges = view === "shared"
-      ? changes.filter((change) => "id" in change && edges.some((edge) => edge.id === change.id && edge.data?.canEdit === true))
+      ? new EdgeChangeset(changes.toArray().filter((change) => "id" in change && edges.some((edge) => edge.id === change.id && edge.data?.canEdit === true)))
       : changes;
     if (isAuditor) {
-      allowedChanges.forEach((change) => {
+      for (const change of allowedChanges) {
         if (change.type === "remove") {
           (pendingChangesRef.current.deletedEdgeIds as Set<string>).add(change.id);
           (pendingChangesRef.current.changedEdgeIds as Set<string>).delete(change.id);
         }
-      });
+      }
     }
-    setEdges((current) => applyEdgeChanges(allowedChanges, current));
+    setEdges((current) => allowedChanges.applyTo(current));
   }, [edges, isAuditor, setEdges, view]);
   const { availableApps, availableExternalServices, isLoading: isAppsLoading, refetch: refetchApps } = useAppPalette();
   const [selectedItem, setSelectedItem] = useState<SelectedItem>({ type: null, id: null });
@@ -228,7 +226,7 @@ export function useDependencyLogic() {
   }, [checkEmptyFrame]);
 
   const onNodeDragStop = useCallback(
-    async (_: React.MouseEvent, node: Node) => {
+    async (_: MouseEvent | TouchEvent, node: Node) => {
       if (node.type === "boundaryFrame" || node.type === "appNode") return;
       if (isAuditor) (pendingChangesRef.current.changedNodeIds as Set<string>).add(node.id);
 
