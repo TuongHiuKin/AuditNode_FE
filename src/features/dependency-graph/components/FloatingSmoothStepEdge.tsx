@@ -11,6 +11,8 @@ import {
 } from '@xyflow/react';
 import { X } from "lucide-react";
 import { getEdgeParams } from '@/features/dependency-graph/utils/floatingEdgeUtils';
+import { useProbeStatusView } from '@/features/dependency-graph/status/useProbeStatusView';
+import { portStatusOf } from '@/features/dependency-graph/status/probeStatusView';
 
 export function FloatingSmoothStepEdge({
   id,
@@ -23,12 +25,15 @@ export function FloatingSmoothStepEdge({
   const { setEdges } = useReactFlow();
   const [isHovered, setIsHovered] = useState(false);
   
+  const { byPort } = useProbeStatusView();
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
 
   if (!sourceNode || !targetNode) {
     return null;
   }
+  const targetPortId = (targetNode.data as { app?: { portMappingId?: string } } | undefined)?.app?.portMappingId;
+  const targetDown = targetPortId ? portStatusOf(byPort.get(targetPortId)) === "DOWN" : false;
 
   const { sx, sy, tx, ty, sourcePos, targetPos } = getEdgeParams(sourceNode, targetNode);
 
@@ -82,6 +87,7 @@ export function FloatingSmoothStepEdge({
           style={{
             ...style,
             strokeDasharray: '5,5',
+            ...(targetDown ? { stroke: "var(--color-danger)" } : {}),
           }} 
           interactionWidth={20}
         />
