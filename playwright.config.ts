@@ -68,6 +68,11 @@ export default defineConfig({
       use: desktopChrome,
     },
     {
+      name: 'simulated',
+      testMatch: 'simulated/**/*.spec.ts',
+      use: desktopChrome,
+    },
+    {
       name: 'mobile',
       testMatch: 'fullstack/mobile/**/*.spec.ts',
       use: { ...devices['Pixel 7'] },

@@ -41,6 +41,9 @@ export default defineConfig({
       '/api': {
         target: devProxyTarget,
         changeOrigin: true,
+        // The SignalR hub upgrades to WebSocket; without this the dev proxy leaves the
+        // handshake hanging and the live status channel never opens.
+        ws: true,
       },
     },
   } : undefined,
