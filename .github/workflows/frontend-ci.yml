@@ -105,7 +105,7 @@ jobs:
 
       - name: Analyze frontend with SonarQube Server
         if: vars.SONAR_ENABLED == 'true' && vars.SONAR_ORGANIZATION == ''
-        uses: SonarSource/sonarqube-scan-action@c7ee0f9df90b7aa20e8dcf9695dcfe2e7da5b4f2 # v7
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
@@ -116,7 +116,7 @@ jobs:
 
       - name: Analyze frontend with SonarCloud
         if: vars.SONAR_ENABLED == 'true' && vars.SONAR_ORGANIZATION != ''
-        uses: SonarSource/sonarqube-scan-action@c7ee0f9df90b7aa20e8dcf9695dcfe2e7da5b4f2 # v7
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
           SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }}
