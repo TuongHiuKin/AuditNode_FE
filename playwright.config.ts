@@ -1,6 +1,52 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
-const baseURL = process.env.E2E_FRONTEND_URL ?? (process.env.E2E_EXTERNAL_STACK === '1' ? 'http://localhost:15173' : 'http://localhost:5173');
+/**
+ * The slot a task folder runs on, as `hermes/tools/slots.mjs take` writes it. Reading it here is
+ * what lets a slot run start with no environment prefix on the command line; a plain checkout and
+ * CI have no such file and fall through to the environment and the localhost defaults below.
+ */
+type Slot = {
+  slot: number;
+  project: string;
+  envFile?: string;
+  backendUrl: string;
+  frontendUrl: string;
+};
+
+function readSlot(): Slot | null {
+  const file = fileURLToPath(new URL('./e2e/.slot.json', import.meta.url));
+  if (!existsSync(file)) return null;
+
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as Slot;
+  } catch (error) {
+    // A half-written slot file would otherwise silently fall back to the wrong stack.
+    throw new Error(`e2e/.slot.json is not valid JSON (${file}): ${(error as Error).message}`);
+  }
+}
+
+const slot = readSlot();
+if (slot) {
+  // The stack's actor credentials live in the env file the slot wrote outside the repositories.
+  // They are read here, not exported by the operator, so `npx playwright test` alone is enough.
+  if (slot.envFile && existsSync(slot.envFile)) {
+    for (const line of readFileSync(slot.envFile, 'utf8').split(/\r?\n/)) {
+      const match = /^([A-Z0-9_]+)=(.*)$/.exec(line);
+      if (match && process.env[match[1]] === undefined) process.env[match[1]] = match[2];
+    }
+  }
+
+  // A slot file means that stack already exists on its own ports and project: do not start a
+  // second dev server, and point the API-facing helpers at the slot's backend.
+  process.env.E2E_EXTERNAL_STACK ??= '1';
+  process.env.E2E_BACKEND_URL ??= slot.backendUrl;
+}
+
+const baseURL = process.env.E2E_FRONTEND_URL
+  ?? slot?.frontendUrl
+  ?? (process.env.E2E_EXTERNAL_STACK === '1' ? 'http://localhost:15173' : 'http://localhost:5173');
 const stagingBaseURL = process.env.E2E_STAGING_FRONTEND_URL ?? baseURL;
 const productionBaseURL = process.env.E2E_PRODUCTION_FRONTEND_URL ?? baseURL;
 const desktopChrome = { ...devices['Desktop Chrome'] };

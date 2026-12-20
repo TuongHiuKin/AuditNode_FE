@@ -7,11 +7,47 @@ Set all variables referenced with `${...:?set ...}` in `docker-compose.yml`, the
 ```text
 npm run e2e:config
 docker compose -f e2e/stack/docker-compose.yml up --build -d
-docker compose -f e2e/stack/docker-compose.yml wait backend-peer-ready frontend-ready
+
+# `docker compose wait backend-peer-ready frontend-ready` does not work here: those
+# one-shot services have exited and been removed by the time it runs, so it reports
+# `no containers for project "auditnode-e2e"` and exits 1. Poll the published ports.
+until curl --fail --silent "http://localhost:${E2E_BACKEND_PORT:-15000}/health/ready" > /dev/null; do sleep 2; done
+until curl --fail --silent "http://localhost:${E2E_FRONTEND_PORT:-15173}/" > /dev/null; do sleep 2; done
+
 E2E_EXTERNAL_STACK=1 E2E_FRONTEND_URL=http://localhost:15173 E2E_BACKEND_URL=http://localhost:15000 npm run test:e2e
 ```
 
+The two polls are the readiness check: the backend answers `/health/ready` only after it has
+migrated and seeded, and the dev server answers `/` once Vite is listening. Both return 200
+in a few seconds on a warm machine and in about a minute when the images have to build.
+
 See [Environment variables](#environment-variables) for the full list, their shapes, and a recipe that does not write credentials to disk.
+
+### Two stacks at once
+
+Nothing is hard-coded to one stack. `COMPOSE_PROJECT` names the project and every port comes
+from an `E2E_*_PORT` variable, so a second stack needs only different values:
+
+```text
+COMPOSE_PROJECT=auditnode-e2e-s2 E2E_POSTGRES_PORT=15452 E2E_BACKEND_PORT=15020 \
+  E2E_BACKEND_PEER_PORT=15021 E2E_FRONTEND_PORT=15190 \
+  docker compose -f e2e/stack/docker-compose.yml up --build -d
+```
+
+`hermes/tools/slots.mjs take` does this per task folder, and also writes `e2e/.slot.json`
+next to this directory's parent with the slot's URLs. `playwright.config.ts` reads that file
+when it exists, so a slot run needs no environment prefix:
+
+```text
+npx playwright test --project=fullstack
+```
+
+Without the file (`CI`, a plain checkout) the configuration behaves exactly as before.
+
+Each service carries a memory limit sized from the trial run: the frontend dev server peaked
+at 478.8 MiB (1g limit), the backend measured 237 MiB idle (768m), and the peer, PostgreSQL
+and the migration one-shot get 512m. Two stacks therefore fit on a 16 GB machine.
+
 
 ## Environment variables
 
