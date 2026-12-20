@@ -176,3 +176,5 @@ test-results/
 
 # Per-run self-signed certificate for the https e2e origin
 e2e/stack/tls/
+# E2E slot picked by hermes/tools/slots.mjs; one per worktree
+e2e/.slot.json

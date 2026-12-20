@@ -1,8 +1,11 @@
-name: auditnode-e2e
+# Two stacks run side by side on different port blocks: `hermes/tools/slots.mjs take`
+# sets COMPOSE_PROJECT (auditnode-e2e-s1, -s2, ...) and the E2E_*_PORT values.
+name: ${COMPOSE_PROJECT:-auditnode-e2e}
 
 services:
   postgres:
     image: postgres:17-alpine
+    mem_limit: 512m
     ports:
       - "127.0.0.1:${E2E_POSTGRES_PORT:-15432}:5432"
     environment:
@@ -20,6 +23,8 @@ services:
   migrations:
     build:
       context: ../../../AuditNode.Backend
+    image: auditnode-be:${BE_SHA:-dev}
+    mem_limit: 512m
     command: ["dotnet", "AuditNode.API.dll", "--migrate-only"]
     environment: &backend-environment
       ASPNETCORE_ENVIRONMENT: Development
@@ -66,6 +71,8 @@ services:
   backend:
     build:
       context: ../../../AuditNode.Backend
+    image: auditnode-be:${BE_SHA:-dev}
+    mem_limit: 768m
     environment: *backend-environment
     ports:
       - "127.0.0.1:${E2E_BACKEND_PORT:-15000}:5000"
@@ -85,6 +92,8 @@ services:
   backend-peer:
     build:
       context: ../../../AuditNode.Backend
+    image: auditnode-be:${BE_SHA:-dev}
+    mem_limit: 512m
     environment: *backend-environment
     ports:
       - "127.0.0.1:${E2E_BACKEND_PEER_PORT:-15001}:5000"
@@ -105,6 +114,7 @@ services:
 
   app-bootstrap:
     image: node:24-alpine
+    mem_limit: 256m
     working_dir: /bootstrap
     command: ["node", "bootstrap-app.mjs"]
     volumes:
@@ -129,6 +139,7 @@ services:
 
   frontend:
     image: node:24-alpine
+    mem_limit: 1g
     working_dir: /app
     command: ["sh", "-c", "npm ci && npm run dev -- --host 0.0.0.0"]
     environment:
@@ -184,6 +195,8 @@ services:
     build:
       context: ../..
       dockerfile: Dockerfile
+    image: auditnode-fe:${FE_SHA:-dev}
+    mem_limit: 256m
     environment:
       # Same-origin deployment: the policy's connect-src collapses to 'self' rather than naming a
       # separate API host, which is what the entrypoint substitutes when this is empty.
