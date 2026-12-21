@@ -16,7 +16,7 @@ This file is loaded by `../AGENTS.md` at the start of every prompt in AuditNode.
 - Use `delivery-workflow` only when the user explicitly requests end-to-end delivery or automation.
 - Use `project-onboarding` only when the user asks to create or revise project agent guidance.
 - Use `prompt-archiving` only when the user explicitly asks to save a prompt.
-- Use `tdd-contract` for new behavior, regression fixes, hooks, queries, mutations, or non-trivial components.
+- Use `tdd-red` (failing tests first), then `tdd-green` (smallest change to pass), for new behavior, regression fixes, hooks, queries, mutations, or non-trivial components.
 - Use `frontend-fsd` for source structure, components, hooks, features, and shared UI.
 - Use `identity-frontend` for login, logout, route protection, token handling, or Axios authorization.
 - Use `tokyo-midnight-ui` for visual components, styles, theme tokens, and design-system decisions.
