@@ -14,6 +14,12 @@ updates:
       - dependency-name: "@types/node"
         update-types:
           - "version-update:semver-major"
+      # Held on the TypeScript 6 major: openapi-typescript 7.13 declares peer
+      # typescript "^5.x" and builds its output through the compiler API that
+      # TypeScript 7 no longer ships, so `npm run sync-api:check` fails on 7.
+      - dependency-name: "typescript"
+        update-types:
+          - "version-update:semver-major"
     open-pull-requests-limit: 5
 
   - package-ecosystem: "npm"
