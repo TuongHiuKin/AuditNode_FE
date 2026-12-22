@@ -14,6 +14,18 @@ Required frontend verification also includes npm run typecheck, npm run sync-api
 
 Coverage produces LCOV and a JSON summary. It is a diagnostic signal, not a percentage target. Generated API contracts and test files are excluded from product coverage.
 
+## Live status on the simulated stack
+
+`npm run e2e:simulated` (which runs `node e2e/simulated/run.mjs`) is the only suite that watches a real probe change a real screen. It:
+
+1. Starts `e2e/simulated/docker-compose.yml`: three services on the pinned `10.213.77.0/24` network `auditnode-probe-net` - nginx on `10.213.77.11:80` and two node TCP listeners on `10.213.77.12:8081` and `10.213.77.13:9092`.
+2. Starts the full stack from `e2e/stack/docker-compose.yml` plus `e2e/simulated/backend-probe.override.yml` as compose project `auditnode-sim` on fixed ports (PostgreSQL `21432`, backend `21000`, backend peer `21001`, frontend `21173`, frontend image `21174`), and waits for `/health/ready` on the backend and `/` on the frontend. The override puts only `backend` on the probe network, allows only `10.213.77.0/24`, and shortens the interval to 3 s with a 2 s timeout; the peer keeps the empty allow-list, so exactly one instance probes.
+3. Seeds through the public API with `e2e/simulated/seed.mjs`: one datacenter, three servers, three applications, and probing switched on for each port mapping.
+4. Runs `e2e/simulated/live-status.spec.ts` on the `simulated` project with one worker. The spec signs in as the owner, opens `/topology`, waits for the server status and the port 8081 dot to read `UP`, stops the simulated api container, expects the dot to become `DOWN` and the server status to stop reading `UP` within two probe intervals, then starts the container again and expects both back to `UP`.
+5. Removes both stacks with their volumes unless `E2E_SIM_KEEP=1` is set. `E2E_SIM_SUFFIX` names the seeded rows, so a rerun does not collide with an earlier seed.
+
+It needs a Docker daemon, the images the two compose files build and pull, `npx playwright install chromium`, the `E2E_*` credentials the rest of the suite uses (`E2E_OWNER_USERNAME` and `E2E_OWNER_PASSWORD` drive both the seed and the sign-in), and the ports above free. It also stops and starts a container, so run it when the probe path itself changes - the prober, the hub, the store or a status view - and not on every pull request. The cheaper layers cover the rest: the store, the hub and the view helpers under `npm run test:ci`, and the settings panel against a mocked API in `e2e/mocked/probe-settings.spec.ts` (`npm run test:e2e:mocked`).
+
 ## Sonar configuration
 
 Sonar analysis is disabled by default. Enable it with these repository settings:

@@ -12,6 +12,7 @@ React, TypeScript and Vite frontend for AuditNode inventory, topology and depend
 - Dependency nodes use `PortMappingId` as deployment identity. Canvas layout is persisted through `/api/v1/topology/state`.
 - Inventory and graph exports escape spreadsheet formula prefixes and multi-ID exports use repeated `ids` query parameters.
 - Inventory, Topology, Dependency Manager, Bulk Import and SheetJS-heavy export paths are lazy-loaded.
+- Live port status comes from the `/api/v1/probe-status` snapshot plus a SignalR hub that pushes each transition into one shared store, which the topology and dependency canvases, the app details panel and the probe settings panel read.
 
 See [API contracts](./docs/API.md), [architecture](./docs/ARCHITECTURE.md), and the [Phase 3–8 remediation summary](./docs/FRONTEND_REMEDIATION_PHASES_3_8.md).
 

@@ -58,6 +58,31 @@ Deployment responses expose `PortMappingId`, server identity, port and protocol.
 
 Application graph nodes are identified by `PortMappingId`, so one application deployed to two servers produces two distinct nodes. Client validation rejects self, duplicate and missing-deployment connections.
 
+## Live port status
+
+### Snapshot
+
+- `GET /api/v1/probe-status` returns one `ProbeStatusDto` per port mapping the caller can read: `portMappingId`, `serverId`, `serverHostname`, `serverIpAddress`, `applicationId`, `appCode`, `appName`, `portNumber`, `protocol`, `probeEnabled`, `probeKind`, `probeHttpPath`, `status`, `latencyMs`, `checkedAt`, `changedAt` and `canEdit`.
+- `status` is `UP`, `DOWN` or `UNKNOWN` and `probeKind` is `TCP` or `HTTP`. A mapping that has never produced a check keeps `status: UNKNOWN` with a null `checkedAt`, and a port whose probing is off keeps its last result in `status`.
+
+### Settings
+
+- `PUT /api/v1/probe-status/{portMappingId}/settings` takes `{ enabled, kind, httpPath }` and returns the updated row.
+- `httpPath` is meaningful only for `kind: HTTP`: it must start with `/` and is at most 500 characters, and the client sends `null` for `TCP` or for an empty path. `400` is an invalid body, `403` means the caller may not change this mapping, and `404` means the mapping is gone.
+
+### History
+
+- `GET /api/v1/probe-status/{portMappingId}/history` returns the transitions the server kept for one mapping as `ProbeStatusChangeDto[]` (`oldStatus`, `newStatus`, `at`), newest first and inside the server's retention window. `404` when the mapping is gone.
+- The client reads it only when the reader opens the history list, and cancels the request when the list closes or the panel unmounts (`src/shared/ui/ProbeStatusHistory.tsx:28-55`).
+
+### Hub
+
+- The live channel is the SignalR hub at `/api/v1/probe-status/hub`. The client passes an access token with the handshake through `accessTokenFactory` and gets it from the same single-flight refresh path the REST client uses (`src/services/probeStatusHub.ts:116-123`).
+- The server pushes `probeStatusChanged` with `{ portMappingId, oldStatus, newStatus, latencyMs, checkedAt, changedAt }`, which the client applies to the row it names (`src/services/probeStatusStore.ts:36-49`).
+- The REST snapshot is read after every (re)connect, so a push that arrived while the channel was down is not lost.
+
+Rows and the settings body are generated from the pinned contract (`components["schemas"]`, `src/shared/api/v1-contract.ts`). The OpenAPI document does not describe the hub event, so its type is hand-written in `src/shared/api/probeStatusTypes.ts:73-81`.
+
 ## Export safety
 
 Spreadsheet cells whose first effective character is `=`, `+`, `-` or `@` are prefixed with an apostrophe, including values with leading spaces or tabs. Export filenames and rows use the active owner/catalog scope.
