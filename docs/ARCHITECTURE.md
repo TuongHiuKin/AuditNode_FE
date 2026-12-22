@@ -22,6 +22,18 @@ Dependency application nodes represent deployments, not application records: nod
 
 Canonical topology state uses `/api/v1/topology/state`. UI node types translate to backend `frame`, `group`, `server` and `application` types while preserving parents, coordinates, dimensions, handles, labels and reference IDs. Label filtering preserves deployment identity and cannot overwrite the unfiltered complete state.
 
+## Live port status
+
+`ProbeStatusService.getStatuses` (`src/services/probeStatusService.ts`) reads `GET /api/v1/probe-status` and `replaceProbeStatuses` (`src/services/probeStatusStore.ts`) swaps the whole list into the one store the app keeps, so a reload is the source of truth instead of a merge with older rows.
+
+`startProbeStatusHub` (`src/services/probeStatusHub.ts`) subscribes that store to the hub. It opens `/api/v1/probe-status/hub` with a token from `accessTokenForHub`, which takes it from the same single-flight refresh the REST client uses, applies every `probeStatusChanged` event to the row it names (`applyProbeStatusChange` in `probeStatusStore.ts`; a mapping the store does not hold yet is ignored), and reloads the snapshot after every (re)connect so a transition that happened while the channel was down is not missed. `onclose` schedules a reconnect that starts at `RETRY_BASE_MS` (5 s) and doubles through `scheduleRetry` to the 60 s `RETRY_MAX_MS` ceiling. A failed first start still loads the snapshot, a failed reload keeps the rows already shown and marks the snapshot stale (`loadProbeStatuses` in `probeStatusStore.ts`), and the legend then reads "Live status (last snapshot)".
+
+`ProbeStatusHubBridge` (`src/app/ProbeStatusHubBridge.tsx`) ties the channel to the session: it opens when the auth status becomes `authenticated`, stops the channel and clears the store on sign-out, and is mounted once in `src/app/App.tsx` inside `AuthProvider`, above the router.
+
+Views read the store through `useProbeStatusView` (`src/features/dependency-graph/status/useProbeStatusView.ts`, built on `useSyncExternalStore`), which returns the rows, a `portMappingId` map, whether live status is on and whether the snapshot is stale. The readers are `AppNode.tsx`, `TopologyAppCard.tsx`, `TopologyServerNode.tsx`, `FloatingSmoothStepEdge.tsx`, `DetailsPanel.tsx`, `FlowCanvas.tsx` and `TopologyCanvas.tsx` under `src/features/dependency-graph/components/`. A port renders `ProbeStatusDot` with `data-probe-status` and an accessible name carrying state, latency and age (`statusAriaLabel` in `probeStatusView.ts`); a server renders `summarizeServerStatus` as `UP`, `DOWN`, `DEGRADED` or `UNKNOWN`; and `LiveStatusLegend` shows "Live status off" until a port has probing enabled.
+
+Status history is read per port mapping by `ProbeStatusHistory` (`src/shared/ui/ProbeStatusHistory.tsx`): nothing is requested until the reader opens the list, a closed list or an unmount aborts the request, and entries are sorted newest first. It is rendered in the dependency-graph details panel (`DetailsPanel.tsx`) and in the probe settings panel of the inventory drawer (`ProbeSettingsPanel.tsx`), each time only for a port whose probing is enabled.
+
 ## Export and loading boundaries
 
 Inventory exports use repeated `ids` query parameters, map datacenter/labels/deployment fields, and sanitize formula-prefixed cells. Graph audit export uses the same sanitizer and current owner/catalog scope.
