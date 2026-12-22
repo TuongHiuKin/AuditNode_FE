@@ -12,6 +12,7 @@ import {
   probeErrorStatus,
   probeSettingsErrorMessage,
 } from "@/services/probeStatusService";
+import { ProbeStatusHistory } from "@/shared/ui/ProbeStatusHistory";
 
 interface ProbeSettingsPanelProps {
   /** The deployment the drawer has selected; nothing is shown until one is chosen. */
@@ -200,6 +201,8 @@ export function ProbeSettingsPanel({ portMappingId }: ProbeSettingsPanelProps) {
           administrator allows.
         </p>
       )}
+
+      {row.probeEnabled && <ProbeStatusHistory portMappingId={row.portMappingId} />}
 
       {message && (
         <p role="alert" className="text-xs text-danger">

@@ -1,7 +1,9 @@
 import { ArrowRight } from "lucide-react";
 import { SelectedItem } from "@/features/dependency-graph/types";
+import { useProbeStatusView } from "@/features/dependency-graph/status/useProbeStatusView";
 import { SlidePanel } from "@/shared/ui/SlidePanel";
 import { DataSection, DataCard, DataRow } from "@/shared/ui/DataCard";
+import { ProbeStatusHistory } from "@/shared/ui/ProbeStatusHistory";
 
 interface DetailsPanelProps {
   selectedItem: SelectedItem;
@@ -10,6 +12,11 @@ interface DetailsPanelProps {
 }
 
 export function DetailsPanel({ selectedItem, rightPanelData, onClose }: DetailsPanelProps) {
+  const { byPort } = useProbeStatusView();
+  const appPortId = rightPanelData?.app?.portMappingId as string | undefined;
+  // A reader who may only view the port still gets its history; an unprobed port has none.
+  const appPort = appPortId ? byPort.get(appPortId) : undefined;
+
   return (
     <SlidePanel 
       isOpen={!!selectedItem.id} 
@@ -33,6 +40,11 @@ export function DetailsPanel({ selectedItem, rightPanelData, onClose }: DetailsP
                 <DataRow label="Owner" value={rightPanelData.app.ownerId} />
               </DataCard>
             </DataSection>
+            {appPort?.probeEnabled && (
+              <DataSection title="Probe history">
+                <ProbeStatusHistory portMappingId={appPort.portMappingId} />
+              </DataSection>
+            )}
           </div>
         )}
 

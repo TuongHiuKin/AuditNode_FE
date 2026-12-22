@@ -1,6 +1,7 @@
 import { API_ENDPOINTS } from "@/config/endpoints";
 import apiClient from "@/shared/api/client";
 import { unwrapList } from "@/shared/api/pagedList";
+import type { ProbeStatusHistoryEntry } from "@/shared/api/probeHistoryTypes";
 import type { ProbeSettingsInput, ProbeStatus } from "@/shared/api/probeStatusTypes";
 
 /** Probe status of every port mapping the caller can read, and the settings change on one. */
@@ -8,6 +9,19 @@ export const ProbeStatusService = {
   async getStatuses(signal?: AbortSignal): Promise<ProbeStatus[]> {
     const response = await apiClient.get(API_ENDPOINTS.PROBE_STATUS.BASE, { signal });
     return unwrapList<ProbeStatus>(response.data);
+  },
+
+  /** The transitions the server kept for one port mapping, in the order it sent them. */
+  async getHistory(
+    portMappingId: string,
+    signal?: AbortSignal,
+  ): Promise<ProbeStatusHistoryEntry[]> {
+    if (!portMappingId) throw new Error("A port mapping identifier is required.");
+
+    const response = await apiClient.get(API_ENDPOINTS.PROBE_STATUS.HISTORY(portMappingId), {
+      signal,
+    });
+    return unwrapList<ProbeStatusHistoryEntry>(response.data);
   },
 
   async updateSettings(portMappingId: string, input: ProbeSettingsInput): Promise<ProbeStatus> {
