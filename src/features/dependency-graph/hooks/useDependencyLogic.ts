@@ -207,7 +207,7 @@ export function useDependencyLogic() {
       return !nodes.some(child => child.parentId === n.id);
     });
     if (hasEmpty) {
-      toast.error(`Vui lòng sử dụng ${type === 'groupNode' ? 'Group Box' : 'Boundary Frame'} rỗng hiện tại trước khi tạo mới!`);
+      toast.error(`Use the existing empty ${type === 'groupNode' ? 'Group Box' : 'Boundary Frame'} before creating another one.`);
       return true;
     }
     return false;
@@ -216,13 +216,13 @@ export function useDependencyLogic() {
   const addGroupBox = useCallback(() => {
     if (checkEmptyFrame('groupNode')) return;
     setDrawingMode('groupBox');
-    toast.info("Vẽ một khung trên màn hình để tạo Group");
+    toast.info("Draw a frame on the canvas to create a Group");
   }, [checkEmptyFrame]);
 
   const addBoundaryFrame = useCallback(async () => {
     if (checkEmptyFrame('boundaryFrame')) return;
     setDrawingMode('boundaryFrame');
-    toast.info("Vẽ một khung trên màn hình để tạo Boundary Frame");
+    toast.info("Draw a frame on the canvas to create a Boundary Frame");
   }, [checkEmptyFrame]);
 
   const onNodeDragStop = useCallback(

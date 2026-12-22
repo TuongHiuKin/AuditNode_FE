@@ -1781,6 +1781,160 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/probe-status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProbeStatusDto"][];
+                        "application/json": components["schemas"]["ProbeStatusDto"][];
+                        "text/json": components["schemas"]["ProbeStatusDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/probe-status/{portMappingId}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    portMappingId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProbeStatusChangeDto"][];
+                        "application/json": components["schemas"]["ProbeStatusChangeDto"][];
+                        "text/json": components["schemas"]["ProbeStatusChangeDto"][];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/probe-status/{portMappingId}/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    portMappingId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateProbeSettingsDto"];
+                    "text/json": components["schemas"]["UpdateProbeSettingsDto"];
+                    "application/*+json": components["schemas"]["UpdateProbeSettingsDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProbeStatusDto"];
+                        "application/json": components["schemas"]["ProbeStatusDto"];
+                        "text/json": components["schemas"]["ProbeStatusDto"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+                /** @description Not Found */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/plain": components["schemas"]["ProblemDetails"];
+                        "application/json": components["schemas"]["ProblemDetails"];
+                        "text/json": components["schemas"]["ProblemDetails"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/Servers": {
         parameters: {
             query?: never;
@@ -2938,7 +3092,6 @@ export interface components {
         LabelShareOptionUserDto: {
             id: string;
             username: string;
-            email: null | string;
         };
         LoginRequestDto: {
             username: string;
@@ -2951,6 +3104,38 @@ export interface components {
             serverId?: string;
             /** Format: int32 */
             portNumber?: number | string;
+        };
+        ProbeStatusChangeDto: {
+            oldStatus: string;
+            newStatus: string;
+            /** Format: date-time */
+            at: string;
+        };
+        ProbeStatusDto: {
+            /** Format: uuid */
+            portMappingId: string;
+            /** Format: uuid */
+            serverId: string;
+            serverHostname: string;
+            serverIpAddress: string;
+            /** Format: uuid */
+            applicationId: string;
+            appCode: string;
+            appName: string;
+            /** Format: int32 */
+            portNumber: number | string;
+            protocol: string;
+            probeEnabled: boolean;
+            probeKind: string;
+            probeHttpPath: null | string;
+            status: string;
+            /** Format: int32 */
+            latencyMs: null | number | string;
+            /** Format: date-time */
+            checkedAt: null | string;
+            /** Format: date-time */
+            changedAt: null | string;
+            canEdit: boolean;
         };
         ProblemDetails: {
             type?: null | string;
@@ -3180,6 +3365,11 @@ export interface components {
             expiresAt: null | string;
             /** Format: int64 */
             version: number | string;
+        };
+        UpdateProbeSettingsDto: {
+            enabled?: boolean;
+            kind?: string;
+            httpPath?: null | string;
         };
         UpdateServerDto: {
             ipAddress?: string;

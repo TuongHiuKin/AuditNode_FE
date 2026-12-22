@@ -118,4 +118,24 @@ describe("ProbeSettingsPanel", () => {
 
     expect(await screen.findByText(/outside the probe address ranges/i)).toBeInTheDocument();
   });
+
+  it("offers the status history of a port whose probing is on", async () => {
+    render(<ProbeSettingsPanel portMappingId="mapping-1" />);
+
+    await screen.findByLabelText(/enable probing/i);
+
+    expect(screen.getByRole("button", { name: /status history/i })).toBeInTheDocument();
+  });
+
+  it("leaves the status history out when probing is off for that port", async () => {
+    vi.mocked(ProbeStatusService.getStatuses).mockResolvedValue([
+      { ...mapping, probeEnabled: false },
+    ]);
+
+    render(<ProbeSettingsPanel portMappingId="mapping-1" />);
+
+    await screen.findByLabelText(/enable probing/i);
+
+    expect(screen.queryByRole("button", { name: /status history/i })).not.toBeInTheDocument();
+  });
 });
