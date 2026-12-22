@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:5164/"
+      "url": "http://127.0.0.1:15010/"
     }
   ],
   "paths": {
@@ -2360,6 +2360,213 @@
         }
       }
     },
+    "/api/v1/probe-status": {
+      "get": {
+        "tags": [
+          "ProbeStatus"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProbeStatusDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProbeStatusDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProbeStatusDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/probe-status/{portMappingId}/history": {
+      "get": {
+        "tags": [
+          "ProbeStatus"
+        ],
+        "parameters": [
+          {
+            "name": "portMappingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProbeStatusChangeDto"
+                  }
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProbeStatusChangeDto"
+                  }
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProbeStatusChangeDto"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/probe-status/{portMappingId}/settings": {
+      "put": {
+        "tags": [
+          "ProbeStatus"
+        ],
+        "parameters": [
+          {
+            "name": "portMappingId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProbeSettingsDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProbeSettingsDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateProbeSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbeStatusDto"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbeStatusDto"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProbeStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              },
+              "text/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/Servers": {
       "get": {
         "tags": [
@@ -4011,27 +4218,33 @@
         "type": "object",
         "properties": {
           "appCode": {
+            "maxLength": 100,
             "type": "string"
           },
           "appName": {
+            "maxLength": 255,
             "type": "string"
           },
           "ownerTeam": {
+            "maxLength": 255,
             "type": "string"
           },
           "risk": {
+            "maxLength": 50,
             "type": [
               "null",
               "string"
             ]
           },
           "icon": {
+            "maxLength": 2048,
             "type": [
               "null",
               "string"
             ]
           },
           "techStack": {
+            "maxLength": 255,
             "type": [
               "null",
               "string"
@@ -4163,21 +4376,27 @@
             "format": "uuid"
           },
           "ipAddress": {
+            "maxLength": 64,
             "type": "string"
           },
           "hostname": {
+            "maxLength": 255,
             "type": "string"
           },
           "osType": {
+            "maxLength": 100,
             "type": "string"
           },
           "environment": {
+            "maxLength": 50,
             "type": "string"
           },
           "datacenter": {
+            "maxLength": 255,
             "type": "string"
           },
           "status": {
+            "maxLength": 50,
             "type": "string"
           },
           "labels": {
@@ -4809,8 +5028,7 @@
       "LabelShareOptionUserDto": {
         "required": [
           "id",
-          "username",
-          "email"
+          "username"
         ],
         "type": "object",
         "properties": {
@@ -4819,12 +5037,6 @@
           },
           "username": {
             "type": "string"
-          },
-          "email": {
-            "type": [
-              "null",
-              "string"
-            ]
           }
         }
       },
@@ -4861,6 +5073,126 @@
               "string"
             ],
             "format": "int32"
+          }
+        }
+      },
+      "ProbeStatusChangeDto": {
+        "required": [
+          "oldStatus",
+          "newStatus",
+          "at"
+        ],
+        "type": "object",
+        "properties": {
+          "oldStatus": {
+            "type": "string"
+          },
+          "newStatus": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ProbeStatusDto": {
+        "required": [
+          "portMappingId",
+          "serverId",
+          "serverHostname",
+          "serverIpAddress",
+          "applicationId",
+          "appCode",
+          "appName",
+          "portNumber",
+          "protocol",
+          "probeEnabled",
+          "probeKind",
+          "probeHttpPath",
+          "status",
+          "latencyMs",
+          "checkedAt",
+          "changedAt",
+          "canEdit"
+        ],
+        "type": "object",
+        "properties": {
+          "portMappingId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serverId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "serverHostname": {
+            "type": "string"
+          },
+          "serverIpAddress": {
+            "type": "string"
+          },
+          "applicationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "appCode": {
+            "type": "string"
+          },
+          "appName": {
+            "type": "string"
+          },
+          "portNumber": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "protocol": {
+            "type": "string"
+          },
+          "probeEnabled": {
+            "type": "boolean"
+          },
+          "probeKind": {
+            "type": "string"
+          },
+          "probeHttpPath": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "latencyMs": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "null",
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "checkedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "changedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "canEdit": {
+            "type": "boolean"
           }
         }
       },
@@ -4911,12 +5243,15 @@
         "type": "object",
         "properties": {
           "username": {
+            "maxLength": 100,
             "type": "string"
           },
           "email": {
+            "maxLength": 254,
             "type": "string"
           },
           "password": {
+            "maxLength": 256,
             "type": "string"
           }
         }
@@ -5721,6 +6056,23 @@
           }
         }
       },
+      "UpdateProbeSettingsDto": {
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "httpPath": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "UpdateServerDto": {
         "type": "object",
         "properties": {
@@ -5809,6 +6161,9 @@
     },
     {
       "name": "Labels"
+    },
+    {
+      "name": "ProbeStatus"
     },
     {
       "name": "Servers"
