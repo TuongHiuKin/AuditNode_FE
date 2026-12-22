@@ -16,7 +16,7 @@ const GroupNode = ({ id, data, selected }: NodeProps<any>) => {
 
   const handleDelete = () => {
     setShowMenu(false);
-    toast.success("Đã xoá Group");
+    toast.success("Group deleted.");
     setNodes((nds) => {
       const remaining = nds.filter((n) => n.id !== id);
       return remaining.map((n) => {

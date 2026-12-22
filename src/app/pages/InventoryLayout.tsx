@@ -278,7 +278,7 @@ export function InventoryLayout() {
                     if (canImport) setIsBulkImportOpen(true);
                   }}
                   disabled={!canImport}
-                  title={!canImport ? "Bạn không có quyền thao tác" : "Import"}
+                  title={!canImport ? "You do not have permission to do this." : "Import"}
                   className={`border px-3.5 h-9 rounded-lg text-sm font-semibold flex items-center gap-2 transition-all shadow-sm ${
                     canEditInventory
                       ? "bg-surface hover:bg-surface-hover border-border text-foreground ring-1 ring-transparent hover:ring-border"
@@ -329,7 +329,7 @@ export function InventoryLayout() {
                   if (canEditInventory) setIsRegisterModalOpen(true);
                 }}
                 disabled={!canEditInventory}
-                title={!canEditInventory ? "Bạn không có quyền thao tác" : "Register Entity"}
+                title={!canEditInventory ? "You do not have permission to do this." : "Register Entity"}
                 className={`px-4 h-9 rounded-lg text-sm font-bold flex items-center gap-2 transition-all ${
                   canEditInventory
                     ? "bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_24px_oklch(0.62_0.22_25/0.35)] hover:shadow-[0_0_32px_oklch(0.62_0.22_25/0.5)]"
