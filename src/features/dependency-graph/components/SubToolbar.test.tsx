@@ -32,8 +32,8 @@ describe("SubToolbar UI Action Gating", () => {
 
     expect(autoMapBtn?.disabled).toBe(true);
     expect(syncBtn?.disabled).toBe(true);
-    expect(autoMapBtn?.getAttribute("title")).toBe("Bạn không có quyền thao tác");
-    expect(syncBtn?.getAttribute("title")).toBe("Bạn không có quyền thao tác");
+    expect(autoMapBtn?.getAttribute("title")).toBe("You do not have permission to do this.");
+    expect(syncBtn?.getAttribute("title")).toBe("You do not have permission to do this.");
 
     fireEvent.click(autoMapBtn!);
     expect(onAutoMap).not.toHaveBeenCalled();
