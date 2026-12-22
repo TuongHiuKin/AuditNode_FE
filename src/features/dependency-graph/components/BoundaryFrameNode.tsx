@@ -1,10 +1,22 @@
 import { memo } from "react";
-import { NodeProps, NodeResizer, NodeToolbar, Position, useReactFlow } from "@xyflow/react";
+import { NodeProps, NodeResizer, NodeToolbar, Position, getViewportForBounds, useReactFlow } from "@xyflow/react";
 import { Trash2 } from "lucide-react";
+import { toPng } from "html-to-image";
 import { toast } from "sonner";
 
+/** Characters Windows, macOS and Linux refuse in a file name. */
+const ILLEGAL_FILE_NAME_CHARS = /[<>:"/\\|?*\u0000-\u001F]/g;
+const FILE_NAME_FALLBACK = "boundary-frame";
+/** Resize handles are drawn inside the viewport, so the export has to drop them. */
+const RESIZE_CONTROL_CLASS = "react-flow__resize-control";
+
+function exportFileName(name: unknown): string {
+  const cleaned = typeof name === "string" ? name.replace(ILLEGAL_FILE_NAME_CHARS, "").trim() : "";
+  return `${cleaned || FILE_NAME_FALLBACK}.png`;
+}
+
 export const BoundaryFrameNode = memo(({ id, data, selected }: NodeProps) => {
-  const { setNodes } = useReactFlow();
+  const { setNodes, getNodes, getNodesBounds } = useReactFlow();
   const canMutateFrame = data?.canEditStructure === true;
 
   const handleDelete = () => {
@@ -17,6 +29,45 @@ export const BoundaryFrameNode = memo(({ id, data, selected }: NodeProps) => {
     toast.success("Boundary Frame removed. Save network state to persist it.");
   };
 
+  const handleExport = async () => {
+    const viewportElement = document.querySelector<HTMLElement>(".react-flow__viewport");
+    const frameNode = getNodes().find((node) => node.id === id);
+    if (!viewportElement || !frameNode) {
+      toast.error("Export failed: the frame is not on the canvas.");
+      return;
+    }
+
+    // Crop to this frame's own box, so the image ignores the current pan and zoom.
+    const bounds = getNodesBounds([frameNode]);
+    const width = Math.round(bounds.width);
+    const height = Math.round(bounds.height);
+    if (width <= 0 || height <= 0) {
+      toast.error("Export failed: the frame has no size.");
+      return;
+    }
+    const { x, y, zoom } = getViewportForBounds(bounds, width, height, 0.1, 1, 0);
+
+    try {
+      const dataUrl = await toPng(viewportElement, {
+        backgroundColor: "var(--color-background)",
+        width,
+        height,
+        style: {
+          width: `${width}px`,
+          height: `${height}px`,
+          transform: `translate(${x}px, ${y}px) scale(${zoom})`,
+        },
+        filter: (node) => !(node as HTMLElement).classList?.contains(RESIZE_CONTROL_CLASS),
+      });
+      const link = document.createElement("a");
+      link.download = exportFileName(data?.name);
+      link.href = dataUrl;
+      link.click();
+    } catch {
+      toast.error("Export failed. Try again.");
+    }
+  };
+
   return (
     <>
       <NodeToolbar
@@ -26,7 +77,7 @@ export const BoundaryFrameNode = memo(({ id, data, selected }: NodeProps) => {
       >
         <button
           className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest bg-primary/10 text-primary-strong hover:bg-primary/20 rounded transition-colors"
-          onClick={() => console.log("Exporting Frame:", id)}
+          onClick={handleExport}
         >
           Export
         </button>
@@ -35,7 +86,7 @@ export const BoundaryFrameNode = memo(({ id, data, selected }: NodeProps) => {
           onClick={handleDelete}
         >
           <Trash2 size={12} />
-          Xoá
+          Delete
         </button>}
       </NodeToolbar>
 
