@@ -67,7 +67,7 @@ export function EditEntityDrawer({
     
     // Check for duplicates
     if (labels.some(l => l.key.toLowerCase() === k.toLowerCase() && l.value.toLowerCase() === v.toLowerCase())) {
-      toast.error("Label này đã tồn tại!");
+      toast.error("This label already exists!");
       return;
     }
 

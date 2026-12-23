@@ -39,7 +39,7 @@ export function SubToolbar({
         onClick={onAutoMap} 
         disabled={!canEditGraph}
         variant="outline"
-        title={!canEditGraph ? "Bạn không có quyền thao tác" : undefined}
+        title={!canEditGraph ? "You do not have permission to do this." : undefined}
       >
         <Database size={14} className="group-hover:animate-pulse text-muted-foreground" />
         Auto-Map from DB
@@ -49,7 +49,7 @@ export function SubToolbar({
         onClick={onSync} 
         disabled={isSyncing || !canEditGraph}
         variant="primary"
-        title={!canEditGraph ? "Bạn không có quyền thao tác" : undefined}
+        title={!canEditGraph ? "You do not have permission to do this." : undefined}
       >
         {isSyncing ? (
           <Loader2 size={16} className="animate-spin" />

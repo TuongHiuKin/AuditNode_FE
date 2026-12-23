@@ -37,7 +37,7 @@ test.describe('Global Catalog action gating', () => {
     await expect(page.getByRole('button', { name: /import/i })).toBeDisabled();
     await expect(page.getByRole('button', { name: /register entity/i })).toBeDisabled();
     await expect(page.getByTitle('Edit').first()).toBeEnabled();
-    await expect(page.getByTitle('Bạn không có quyền xóa tài nguyên này').first()).toBeDisabled();
+    await expect(page.getByTitle('You do not have permission to delete this resource.').first()).toBeDisabled();
   });
 
   test('Viewer sees only Shared resources and every mutating inventory action is disabled', async ({ page }) => {
@@ -47,7 +47,7 @@ test.describe('Global Catalog action gating', () => {
     await expect(page.getByText('e2e-private', { exact: true })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /import/i })).toBeDisabled();
     await expect(page.getByRole('button', { name: /register entity/i })).toBeDisabled();
-    await expect(page.locator('tbody button[title="Bạn không có quyền thao tác"]').first()).toBeDisabled();
-    await expect(page.locator('tbody button[title="Bạn không có quyền xóa tài nguyên này"]').first()).toBeDisabled();
+    await expect(page.locator('tbody button[title="You do not have permission to do this."]').first()).toBeDisabled();
+    await expect(page.locator('tbody button[title="You do not have permission to delete this resource."]').first()).toBeDisabled();
   });
 });

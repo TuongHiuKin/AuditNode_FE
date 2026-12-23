@@ -50,7 +50,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
                 403 - Access Denied
               </h2>
               <p className="text-sm text-muted-foreground leading-relaxed">
-                Bạn không có quyền truy cập vào khu vực này. Vui lòng liên hệ quản trị viên (Admin) nếu bạn cho rằng đây là lỗi.
+                You do not have permission to access this area. Please contact an administrator if you believe this is a mistake.
               </p>
             </div>
 
@@ -61,14 +61,14 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
                 className="w-full justify-center gap-2"
               >
                 <ArrowLeft size={16} />
-                Quay lại
+                Back
               </Button>
               <Button
                 variant="primary"
                 onClick={() => navigate("/")}
                 className="w-full justify-center"
               >
-                Trang chủ
+                Home
               </Button>
             </div>
           </div>

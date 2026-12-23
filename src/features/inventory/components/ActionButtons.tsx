@@ -25,7 +25,7 @@ export function ActionButtons({ onDepClick, onEditClick, onDeleteClick, capabili
             ? "text-muted-foreground hover:text-foreground hover:bg-surface-hover"
             : "text-muted-foreground/40 cursor-not-allowed"
         }`}
-        title={!canEditInventory ? "Bạn không có quyền thao tác" : "Edit"}
+        title={!canEditInventory ? "You do not have permission to do this." : "Edit"}
       >
         <Edit2 size={16} />
       </button>
@@ -50,7 +50,7 @@ export function ActionButtons({ onDepClick, onEditClick, onDeleteClick, capabili
             ? "text-muted-foreground hover:text-danger hover:bg-danger/10"
             : "text-muted-foreground/40 cursor-not-allowed"
         }`}
-        title={!canDelete ? "Bạn không có quyền xóa tài nguyên này" : "Delete"}
+        title={!canDelete ? "You do not have permission to delete this resource." : "Delete"}
       >
         <Trash2 size={16} />
       </button>

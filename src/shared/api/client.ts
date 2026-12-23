@@ -71,7 +71,7 @@ export const responseInterceptorErrorHandler = async (error: unknown) => {
 
   if (status === 403) {
     if (config?.catalogRequest && config.catalogView === "shared") invalidateSharedCatalog();
-    toast.error("Bạn không có quyền thực hiện thao tác này.");
+    toast.error("You do not have permission to do this.");
   }
 
   if (status !== 401 || !config || config.skipAuthRefresh || isRefreshExcluded(url)) {
