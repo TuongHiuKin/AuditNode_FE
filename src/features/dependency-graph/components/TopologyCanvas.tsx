@@ -59,7 +59,7 @@ export function TopologyCanvas({
         </div>
       )}
 
-      <div className="absolute bottom-3 left-3 z-10">
+      <div className="absolute top-3 left-3 z-10">
         <LiveStatusLegend rows={probeRows} stale={probeStale} />
       </div>
 
