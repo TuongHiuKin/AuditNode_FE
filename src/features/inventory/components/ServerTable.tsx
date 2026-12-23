@@ -123,12 +123,10 @@ export function ServerTable({
 
       const matchesDatacenter = datacenterFilter === "ALL" || !datacenterFilter || 
         (datacenterFilter === "00000000-0000-0000-0000-000000000000" && (!s.datacenterId || s.datacenterId === "00000000-0000-0000-0000-000000000000")) ||
-        s.datacenterId === datacenterFilter ||
-        (s as any).datacenter?.id === datacenterFilter ||
-        (s as any).datacenter?.name === datacenterFilter;
+        s.datacenterId === datacenterFilter;
 
       const matchesLabels = selectedLabelKeys.length === 0 || 
-        selectedLabelKeys.some(val => (s as any).labels?.some((l: any) => l.value === val));
+        selectedLabelKeys.some(val => s.labels?.some(l => l.value === val));
 
       return matchesEnv && matchesDatacenter && matchesSearch && matchesLabels;
     });
@@ -343,7 +341,7 @@ function ServerRowItem({
         </td>
         <td className="px-6 py-4">
           <div className="font-semibold text-foreground">{server.hostname}</div>
-          <div className="text-[11px] text-muted-foreground capitalize">{(server as any).provider || server.environment || "Unknown"}</div>
+          <div className="text-[11px] text-muted-foreground capitalize">{server.environment || "Unknown"}</div>
           <div className="mt-1 text-[10px] text-muted-foreground">{server.effectivePermission === "owner" ? "Owned by you" : `Shared by ${server.ownerUserId} · ${server.effectivePermission}`}</div>
         </td>
         <td className="px-6 py-4 text-muted-foreground">{server.osType}</td>
