@@ -40,6 +40,9 @@ function DependencyManagerContent() {
     onNodeDragStop,
     canEditGraph,
     canCreateGraphStructure,
+    canSaveGraph,
+    graphLoadError,
+    retryGraphLoad,
     } = useDependencyLogic();
 
     const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
@@ -122,6 +125,7 @@ function DependencyManagerContent() {
             isPaletteOpen={isPaletteOpen}
             canEditGraph={canEditGraph}
             canAddNodes={canCreateGraphStructure}
+            canSaveGraph={canSaveGraph}
           />
         </div>
 
@@ -146,6 +150,8 @@ function DependencyManagerContent() {
               onNodeDragStop={onNodeDragStop}
               readOnly={!canEditGraph}
               canEditStructure={canCreateGraphStructure}
+              graphLoadError={graphLoadError}
+              onRetryGraphLoad={retryGraphLoad}
             />
           </div>
 
