@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Edge, Node } from "@xyflow/react";
+import * as graphContract from "@/features/dependency-graph/graphContract";
 import {
   buildDependencySyncRequest,
   buildTopologyCommandBatch,
@@ -667,5 +668,133 @@ describe("server box layout", () => {
     expect(server.position).toEqual({ x: 210, y: 120 });
     expect(server.style).toEqual(expect.objectContaining({ width: 300, height: 680 }));
     expect(server.data).toEqual(expect.objectContaining({ width: 300, height: 680 }));
+  });
+});
+
+/**
+ * A reload that follows a user's unsaved edits has to put those edits back on the canvas.
+ * `mergeUnsavedAdditions` takes three graphs: the one the server just returned (`loaded`), the
+ * canvas as it is right now (`canvas`) and the last graph that was loaded or saved (`baseline`).
+ * Nodes and edges the canvas has and the baseline does not are the user's unsaved additions.
+ */
+describe("unsaved additions merged into a reloaded graph", () => {
+  type Snapshot = { nodes: Node[]; edges: Edge[] };
+
+  const serverNode = (id: string, hostname: string): Node => ({
+    id,
+    type: "serverNode",
+    position: { x: 100, y: 100 },
+    style: { width: 300, height: 200 },
+    data: { server: { serverId: id, hostname, ipAddress: "10.0.0.1" }, width: 300, height: 200 },
+  });
+
+  const appNode = (id: string, name: string, parentId: string): Node => ({
+    id,
+    type: "appNode",
+    position: { x: 40, y: 60 },
+    parentId,
+    extent: "parent",
+    data: { app: { id, appId: `app-${id}`, serverId: parentId, portMappingId: id, appName: name, portNumber: 8080, protocol: "TCP" } },
+  });
+
+  const boxNode = (id: string, label: string): Node => ({
+    id,
+    type: "groupNode",
+    position: { x: 620, y: 420 },
+    style: { width: 320, height: 240 },
+    data: { label },
+  });
+
+  const link = (id: string, source: string, target: string): Edge => ({
+    id,
+    source,
+    target,
+    data: { protocol: "TCP" },
+  });
+
+  const baseline: Snapshot = {
+    nodes: [
+      serverNode("srv-1", "server-one"),
+      appNode("mapping-1", "Order service", "srv-1"),
+      appNode("mapping-2", "Billing service", "srv-1"),
+    ],
+    edges: [],
+  };
+
+  it("keeps a group box drawn since the last load", () => {
+    const box = boxNode("box-new", "New Infrastructure Cluster");
+    const canvas: Snapshot = { nodes: [...baseline.nodes, box], edges: [] };
+
+    const result = graphContract.mergeUnsavedAdditions({ loaded: baseline, baseline, canvas });
+
+    const keptBox = result.nodes.find((node) => node.id === "box-new");
+    expect(keptBox, "the drawn box is on the canvas after the reload").toBeDefined();
+    expect(keptBox?.position).toEqual(box.position);
+    expect(keptBox?.style).toEqual(box.style);
+    expect(result.dropped).toEqual([]);
+  });
+
+  it("keeps an app dropped into a new group box together with its parent link", () => {
+    const box = boxNode("box-new", "New Infrastructure Cluster");
+    const dropped = appNode("mapping-3", "Dropped app", "box-new");
+    const canvas: Snapshot = { nodes: [...baseline.nodes, box, dropped], edges: [] };
+
+    const result = graphContract.mergeUnsavedAdditions({ loaded: baseline, baseline, canvas });
+
+    const keptApp = result.nodes.find((node) => node.id === "mapping-3");
+    expect(keptApp, "the dropped app is on the canvas after the reload").toBeDefined();
+    expect(keptApp?.parentId, "the box stays the parent of the dropped app").toBe("box-new");
+    expect(keptApp?.extent).toBe("parent");
+    expect(keptApp?.position, "the position stays relative to the box").toEqual(dropped.position);
+    expect(result.nodes.filter((node) => node.id === "mapping-1")).toHaveLength(1);
+    expect(result.dropped).toEqual([]);
+  });
+
+  it("keeps a new connection between two apps the loaded graph still has", () => {
+    const canvas: Snapshot = { nodes: baseline.nodes, edges: [link("edge-new", "mapping-1", "mapping-2")] };
+
+    const result = graphContract.mergeUnsavedAdditions({ loaded: baseline, baseline, canvas });
+
+    expect(result.edges.map((edge) => edge.id)).toContain("edge-new");
+    expect(result.edges.find((edge) => edge.id === "edge-new")?.source).toBe("mapping-1");
+    expect(result.dropped).toEqual([]);
+  });
+
+  it("drops an app addition whose parent is gone and names it", () => {
+    const canvas: Snapshot = { nodes: [...baseline.nodes, appNode("mapping-9", "Orphan app", "srv-1")], edges: [] };
+    const loaded: Snapshot = { nodes: [serverNode("srv-2", "server-two")], edges: [] };
+
+    const result = graphContract.mergeUnsavedAdditions({ loaded, baseline, canvas });
+
+    expect(result.nodes.map((node) => node.id)).toEqual(["srv-2"]);
+    expect(result.dropped, "the app whose server is gone is named once").toHaveLength(1);
+    expect(result.dropped[0]).toContain("Orphan app");
+  });
+
+  it("drops a new connection whose endpoint is gone and names it", () => {
+    const canvas: Snapshot = { nodes: baseline.nodes, edges: [link("edge-new", "mapping-1", "mapping-2")] };
+    const loaded: Snapshot = {
+      nodes: [serverNode("srv-1", "server-one"), appNode("mapping-1", "Order service", "srv-1")],
+      edges: [],
+    };
+
+    const result = graphContract.mergeUnsavedAdditions({ loaded, baseline, canvas });
+
+    expect(result.edges.map((edge) => edge.id)).toEqual([]);
+    expect(result.dropped, "the connection to the app that is gone is named once").toHaveLength(1);
+    expect(result.dropped[0]).toContain("Billing service");
+  });
+
+  it("returns the loaded graph untouched when nothing is unsaved", () => {
+    const loaded: Snapshot = {
+      nodes: [...baseline.nodes, appNode("mapping-3", "New app", "srv-1")],
+      edges: [link("edge-loaded", "mapping-1", "mapping-2")],
+    };
+
+    const result = graphContract.mergeUnsavedAdditions({ loaded, baseline, canvas: baseline });
+
+    expect(result.nodes.map((node) => node.id)).toEqual(loaded.nodes.map((node) => node.id));
+    expect(result.edges.map((edge) => edge.id)).toEqual(["edge-loaded"]);
+    expect(result.dropped).toEqual([]);
   });
 });
