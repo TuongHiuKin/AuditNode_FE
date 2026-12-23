@@ -13,6 +13,8 @@ type Slot = {
   envFile?: string;
   backendUrl: string;
   frontendUrl: string;
+  backendPeerUrl?: string;
+  frontendImageUrl?: string;
 };
 
 function readSlot(): Slot | null {
@@ -42,6 +44,10 @@ if (slot) {
   // second dev server, and point the API-facing helpers at the slot's backend.
   process.env.E2E_EXTERNAL_STACK ??= '1';
   process.env.E2E_BACKEND_URL ??= slot.backendUrl;
+  // The peer backend and the published frontend image have their own slot ports as well. A slot
+  // file written before those fields existed leaves the defaults below in place.
+  if (slot.backendPeerUrl) process.env.E2E_BACKEND_PEER_URL ??= slot.backendPeerUrl;
+  if (slot.frontendImageUrl) process.env.E2E_FRONTEND_IMAGE_URL ??= slot.frontendImageUrl;
 }
 
 const baseURL = process.env.E2E_FRONTEND_URL

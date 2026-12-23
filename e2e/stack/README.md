@@ -144,7 +144,7 @@ Two separate gates, and confusing them wastes a run:
 
 So exporting the compose variables is not enough. The Playwright process must also see the six username/password pairs, because the browser tests sign in as those actors. Pin that down before spending a build cycle.
 
-`E2E_EXTERNAL_STACK=1` is what makes the suite point at the composed stack instead of a local dev server. With it set, `E2E_FRONTEND_URL` defaults to `http://localhost:15173`; when calling the API directly from a test, `E2E_BACKEND_URL` and `E2E_BACKEND_PEER_URL` default to `15000` and `15001`. Both backend URLs are read in `global-setup.ts` and the peer is additionally used by `rbac-access-contracts.spec.ts`, so a non-default peer port must be set explicitly.
+`E2E_EXTERNAL_STACK=1` is what makes the suite point at the composed stack instead of a local dev server. With it set, `E2E_FRONTEND_URL` defaults to `http://localhost:15173`; when calling the API directly from a test, `E2E_BACKEND_URL` and `E2E_BACKEND_PEER_URL` default to `15000` and `15001`. Both backend URLs are read in `global-setup.ts` and the peer is additionally used by `rbac-access-contracts.spec.ts`, so a non-default peer port must be set explicitly. When a slot file (`e2e/.slot.json`) is present, `playwright.config.ts` sets `E2E_BACKEND_URL`, `E2E_BACKEND_PEER_URL` and `E2E_FRONTEND_IMAGE_URL` from it before any default applies, so a slot run needs none of them exported.
 
 The preflight also probes `/health/live`, `/health/ready`, `/openapi/v1.json` on the backend, `/health/ready` on the peer, and the frontend, so a stack that is up but mid-migration fails there rather than in the first test.
 
