@@ -29,6 +29,14 @@ export function FloatingSmoothStepEdge({
   const sourceNode = useInternalNode(source);
   const targetNode = useInternalNode(target);
 
+  const onEdgeClick = useCallback((evt: React.MouseEvent) => {
+    evt.stopPropagation();
+    if (data?.readOnly) return;
+    const onDeleteEdge = (data as { onDeleteEdge?: (edgeId: string) => void } | undefined)?.onDeleteEdge;
+    if (onDeleteEdge) onDeleteEdge(id);
+    else setEdges((edges) => edges.filter((edge) => edge.id !== id));
+  }, [data, id, setEdges]);
+
   if (!sourceNode || !targetNode) {
     return null;
   }
@@ -65,14 +73,6 @@ export function FloatingSmoothStepEdge({
       borderRadius: 16,
     });
   }
-
-  const onEdgeClick = useCallback((evt: React.MouseEvent) => {
-    evt.stopPropagation();
-    if (data?.readOnly) return;
-    const onDeleteEdge = (data as { onDeleteEdge?: (edgeId: string) => void } | undefined)?.onDeleteEdge;
-    if (onDeleteEdge) onDeleteEdge(id);
-    else setEdges((edges) => edges.filter((edge) => edge.id !== id));
-  }, [data, id, setEdges]);
 
   return (
     <>

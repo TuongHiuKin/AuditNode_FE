@@ -44,6 +44,12 @@ jobs:
           test -s coverage/lcov.info
           test -s coverage/coverage-summary.json
 
+      - name: Run ESLint
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run lint 2>&1 | tee artifacts/logs/eslint.log
+
       - name: Run TypeScript typecheck
         shell: bash
         run: |
