@@ -1,6 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAs } from "../../fixtures/actors";
-import { backend, loginActor, type Session } from "../../fixtures/throwaway";
+import { backend, createDatacenter, createServer, loginUi, newSession, type Session } from "../../fixtures/throwaway";
 
 /**
  * "Save Network State" on a canvas that was filled by "Auto-Map from DB".
@@ -9,6 +8,9 @@ import { backend, loginActor, type Session } from "../../fixtures/throwaway";
  * canvas's own key, not the dependency id: a new edge whose id is an existing dependency id
  * is refused with 409. This spec opens the canvas on a graph state that names the nodes but
  * not the dependency edge, auto-maps, saves, reloads, and saves again.
+ *
+ * It runs on its own throwaway account, so the applications it leaves behind (the API has no
+ * application delete) never share a server with the nodes of another spec.
  */
 type Dependency = {
   sourceAppId: string;
@@ -114,21 +116,20 @@ test.describe("Dependency manager: auto-map, save, reload, save", () => {
   test.setTimeout(120_000);
 
   test("saves an auto-mapped dependency edge on the first try and again after a reload", async ({ page, request }) => {
-    const owner = await loginActor(request, "owner");
-
-    // The bootstrap seeds a server but no applications, so the fixture brings its own pair.
-    const servers = await request.get(`${backend}/api/v1/Servers?view=mine&limit=1`, { headers: owner.headers });
-    expect(servers.status()).toBe(200);
-    const serverId = ((await servers.json()) as { items?: { id: string }[] }).items?.[0]?.id;
-    expect(serverId, "precondition: the bootstrap seeded a server").toBeTruthy();
+    // Own throwaway account: nothing this spec creates or saves reaches the shared actors.
+    const owner = await newSession(request, "automap");
+    const datacenter = await createDatacenter(request, owner);
+    const server = await createServer(request, owner, datacenter.id, { hostname: "automap-server" });
+    const serverId = server.id;
+    expect(serverId, "precondition: the account has a server").toBeTruthy();
 
     const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     // A server cannot host two mappings on one port, so each run picks fresh ports.
     const port = 21000 + Math.floor(Math.random() * 8000);
-    const source = await createApplication(request, owner, serverId!, `automap-src-${stamp}`, port);
-    const target = await createApplication(request, owner, serverId!, `automap-dst-${stamp}`, port + 1);
-    const sourceMappingId = await portMappingOf(request, owner, serverId!, source.id);
-    const targetMappingId = await portMappingOf(request, owner, serverId!, target.id);
+    const source = await createApplication(request, owner, serverId, `automap-src-${stamp}`, port);
+    const target = await createApplication(request, owner, serverId, `automap-dst-${stamp}`, port + 1);
+    const sourceMappingId = await portMappingOf(request, owner, serverId, source.id);
+    const targetMappingId = await portMappingOf(request, owner, serverId, target.id);
 
     const originalDependencies: Dependency[] = (await connectionsOf(request, owner)).map((connection) => ({
       sourceAppId: connection.sourceAppId,
@@ -158,55 +159,43 @@ test.describe("Dependency manager: auto-map, save, reload, save", () => {
     });
     expect(seeded.status(), `precondition: graph state without the edge: ${await seeded.text()}`).toBe(204);
 
-    try {
-      const fixtureConnection = (await connectionsOf(request, owner))
-        .find((connection) => connection.sourceAppId === source.id && connection.targetAppId === target.id);
-      expect(fixtureConnection, "precondition: the dependency row exists").toBeTruthy();
-      const dependencyId = fixtureConnection!.id;
+    const fixtureConnection = (await connectionsOf(request, owner))
+      .find((connection) => connection.sourceAppId === source.id && connection.targetAppId === target.id);
+    expect(fixtureConnection, "precondition: the dependency row exists").toBeTruthy();
+    const dependencyId = fixtureConnection!.id;
 
-      await loginAs(page, "owner");
-      await page.goto("/dependency-manager");
-      await expect(page.locator(".react-flow__pane").first()).toBeVisible({ timeout: 20_000 });
-      await expect(page.locator(".react-flow__node-appNode").filter({ hasText: source.name }).first()).toBeVisible({ timeout: 20_000 });
-      await expect(page.locator(".react-flow__node-appNode").filter({ hasText: target.name }).first()).toBeVisible({ timeout: 20_000 });
+    await loginUi(page, owner.account);
+    await page.goto("/dependency-manager");
+    await expect(page.locator(".react-flow__pane").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".react-flow__node-appNode").filter({ hasText: source.name }).first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".react-flow__node-appNode").filter({ hasText: target.name }).first()).toBeVisible({ timeout: 20_000 });
 
-      await page.getByRole("button", { name: /Auto-Map from DB/ }).click();
-      const edges = page.locator(".react-flow__edge");
-      await expect(edges).toHaveCount(1, { timeout: 20_000 });
-      const edgeId = await edges.first().getAttribute("data-id");
-      expect(edgeId, "the mapped edge carries a data-id").toBeTruthy();
+    await page.getByRole("button", { name: /Auto-Map from DB/ }).click();
+    const edges = page.locator(".react-flow__edge");
+    await expect(edges).toHaveCount(1, { timeout: 20_000 });
+    const edgeId = await edges.first().getAttribute("data-id");
+    expect(edgeId, "the mapped edge carries a data-id").toBeTruthy();
 
-      await saveNetworkState(page);
-      expect(edgeId, "the canvas edge must not take the dependency id").not.toBe(dependencyId);
+    await saveNetworkState(page);
+    expect(edgeId, "the canvas edge must not take the dependency id").not.toBe(dependencyId);
 
-      const afterFirstSave = await stateOf(request, owner);
-      expect(afterFirstSave.edges).toHaveLength(1);
-      expect(afterFirstSave.edges[0]).toEqual(expect.objectContaining({
-        id: edgeId,
-        sourceNodeId: sourceMappingId,
-        targetNodeId: targetMappingId,
-        referenceId: dependencyId,
-      }));
+    const afterFirstSave = await stateOf(request, owner);
+    expect(afterFirstSave.edges).toHaveLength(1);
+    expect(afterFirstSave.edges[0]).toEqual(expect.objectContaining({
+      id: edgeId,
+      sourceNodeId: sourceMappingId,
+      targetNodeId: targetMappingId,
+      referenceId: dependencyId,
+    }));
 
-      await page.reload();
-      await expect(page.locator(".react-flow__pane").first()).toBeVisible({ timeout: 20_000 });
-      await expect(page.locator(".react-flow__node-appNode").filter({ hasText: target.name }).first()).toBeVisible({ timeout: 20_000 });
-      // The saved edge comes back once, under the id it was saved with.
-      await expect(page.locator(`.react-flow__edge[data-id="${edgeId}"]`)).toHaveCount(1, { timeout: 20_000 });
-      await expect(page.locator(".react-flow__edge")).toHaveCount(1, { timeout: 20_000 });
+    await page.reload();
+    await expect(page.locator(".react-flow__pane").first()).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator(".react-flow__node-appNode").filter({ hasText: target.name }).first()).toBeVisible({ timeout: 20_000 });
+    // The saved edge comes back once, under the id it was saved with.
+    await expect(page.locator(`.react-flow__edge[data-id="${edgeId}"]`)).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.locator(".react-flow__edge")).toHaveCount(1, { timeout: 20_000 });
 
-      await saveNetworkState(page);
-      expect((await stateOf(request, owner)).edges.map((edge) => edge.id)).toEqual([edgeId]);
-    } finally {
-      // Put the state and the dependency set back, so a repeated run and the specs after this one
-      // see the database they expect. The API has no application delete, so the two applications
-      // stay; their unique names keep repeated runs from colliding.
-      const current = await stateOf(request, owner);
-      const restored = await request.put(`${backend}/api/v1/topology/state`, {
-        headers: owner.headers,
-        data: { version: current.version, nodes: originalState.nodes, edges: originalState.edges, dependencies: originalDependencies },
-      });
-      expect(restored.ok(), `fixture restore failed: ${restored.status()} ${await restored.text()}`).toBe(true);
-    }
+    await saveNetworkState(page);
+    expect((await stateOf(request, owner)).edges.map((edge) => edge.id)).toEqual([edgeId]);
   });
 });
