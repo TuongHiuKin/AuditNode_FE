@@ -1,13 +1,32 @@
 import { expect, test, type APIRequestContext } from "@playwright/test";
-import { actor, loginAs } from "../../fixtures/actors";
+import {
+  backend,
+  createDatacenter,
+  createServer,
+  loginUi,
+  newSession,
+  type Session,
+} from "../../fixtures/throwaway";
 
-const backend = process.env.E2E_BACKEND_URL ?? "http://localhost:15000";
-
-async function ownerHeaders(request: APIRequestContext) {
-  const response = await request.post(`${backend}/api/v1/auth/login`, { data: actor("owner") });
-  expect(response.status()).toBe(200);
-  const body = await response.json() as { accessToken: string };
-  return { Authorization: `Bearer ${body.accessToken}` };
+/**
+ * The bootstrap seeds "Stripe" for the shared owner account. A throwaway account starts with an
+ * empty catalog, so the spec creates the same service through the API.
+ */
+async function createStripe(request: APIRequestContext, session: Session) {
+  const response = await request.post(`${backend}/api/v1/external-services`, {
+    headers: session.headers,
+    data: {
+      name: "Stripe",
+      kind: "payment",
+      endpoint: "https://api.stripe.com",
+      provider: "Stripe",
+      protocol: "HTTPS",
+      port: 443,
+      environment: "Production",
+    },
+  });
+  expect(response.status(), "precondition: create Stripe external service").toBe(201);
+  return await response.json() as { id: string; name: string };
 }
 
 /**
@@ -16,9 +35,14 @@ async function ownerHeaders(request: APIRequestContext) {
  * whole path: palette -> node -> edge -> request body -> persisted row.
  */
 test.describe("External service dependencies", () => {
-  test("an external service dropped on the canvas becomes a node", async ({ page }) => {
-    await loginAs(page, "owner");
-    // loginAs asserts on the default landing page; the canvas is a client-side route,
+  test("an external service dropped on the canvas becomes a node", async ({ page, request }) => {
+    const owner = await newSession(request, "extdep");
+    const datacenter = await createDatacenter(request, owner);
+    await createServer(request, owner, datacenter.id, { hostname: "extdep-server" });
+    await createStripe(request, owner);
+
+    await loginUi(page, owner.account);
+    // loginUi asserts on the default landing page; the canvas is a client-side route,
     // so navigate after the session exists.
     await page.goto("/dependency-manager");
     await expect(page.locator(".react-flow__pane").first()).toBeVisible({ timeout: 20_000 });
@@ -57,7 +81,11 @@ test.describe("External service dependencies", () => {
   });
 
   test("the sync request sends externalServiceId instead of an app destination", async ({ request }) => {
-    const headers = await ownerHeaders(request);
+    const owner = await newSession(request, "extdep");
+    const datacenter = await createDatacenter(request, owner);
+    const server = await createServer(request, owner, datacenter.id, { hostname: "extdep-server" });
+    await createStripe(request, owner);
+    const headers = owner.headers;
 
     const services = await request.get(`${backend}/api/v1/external-services`, { headers });
     expect(services.status()).toBe(200);
@@ -66,11 +94,6 @@ test.describe("External service dependencies", () => {
     const service = list[0];
 
     // Build a real deployment so the test does not depend on whatever the fixture left behind.
-    const servers = await request.get(`${backend}/api/v1/Servers`, { headers });
-    const serverPage = await servers.json() as { items?: { id: string }[] };
-    const serverId = (serverPage.items ?? [])[0]?.id;
-    expect(serverId).toBeTruthy();
-
     const appCode = `e2e-ext-${Date.now()}`;
     const created = await request.post(`${backend}/api/v1/Applications`, {
       headers,
@@ -80,7 +103,8 @@ test.describe("External service dependencies", () => {
         ownerTeam: "e2e",
         techStack: "dotnet",
         risk: "LOW",
-        deployment: { serverId, portNumber: 19000 + (Date.now() % 1000), protocol: "HTTP" },
+        // The account's server is new, so the fixed port is free every time.
+        deployment: { serverId: server.id, portNumber: 9443, protocol: "HTTP" },
       },
     });
     expect([200, 201]).toContain(created.status());
@@ -88,10 +112,10 @@ test.describe("External service dependencies", () => {
     let deployment = application.servers?.[0];
     if (!deployment?.portMappingId) {
       // Some responses omit the deployment projection; read it back from the server.
-      const deployed = await request.get(`${backend}/api/v1/Infrastructure/servers/${serverId}/deployed-apps`, { headers });
+      const deployed = await request.get(`${backend}/api/v1/Infrastructure/servers/${server.id}/deployed-apps`, { headers });
       const rows = await deployed.json() as { items?: { appId: string; portMappingId: string }[] } | { appId: string; portMappingId: string }[];
-      const list = Array.isArray(rows) ? rows : rows.items ?? [];
-      deployment = list.find((row) => row.appId === application.id);
+      const deployedList = Array.isArray(rows) ? rows : rows.items ?? [];
+      deployment = deployedList.find((row) => row.appId === application.id);
     }
     expect(deployment?.portMappingId).toBeTruthy();
     // The deployment's owning application is the record just created; the create response
