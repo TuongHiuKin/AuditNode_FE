@@ -1,6 +1,5 @@
 import { test, expect, type APIRequestContext, type Page } from "@playwright/test";
-import { loginAs } from "../../fixtures/actors";
-import { backend, loginActor, type Session } from "../../fixtures/throwaway";
+import { backend, createDatacenter, createServer, loginUi, newSession } from "../../fixtures/throwaway";
 
 /**
  * The bootstrap seeds servers but no applications, so a fresh database has no application node
@@ -13,7 +12,7 @@ type Fixture = { source: { id: string; name: string }; target: { id: string; nam
 type Connection = { sourceAppId: string; targetAppId: string | null; externalServiceId: string | null };
 
 let fixture: Fixture;
-let owner: Session;
+let owner: Awaited<ReturnType<typeof newSession>>;
 let originalConnections: string[];
 
 async function connections(request: APIRequestContext): Promise<Connection[]> {
@@ -44,7 +43,7 @@ async function createApplication(request: APIRequestContext, serverId: string, n
 }
 
 async function openCanvas(page: Page): Promise<void> {
-  await loginAs(page, "owner");
+  await loginUi(page, owner.account);
   await page.goto("/dependency-manager");
   await expect(page.locator(".react-flow__pane").first()).toBeVisible({ timeout: 20_000 });
   await expect(appNode(page, fixture.source.name)).toBeVisible({ timeout: 20_000 });
@@ -88,18 +87,30 @@ test.describe("Dependency manager: connect, save, reload", () => {
   test.setTimeout(120_000);
 
   test.beforeAll(async ({ request }) => {
-    owner = await loginActor(request, "owner");
-    const servers = await request.get(`${backend}/api/v1/Servers?view=mine&limit=1`, { headers: owner.headers });
-    expect(servers.status()).toBe(200);
-    const serverId = ((await servers.json()) as { items?: { id: string }[] }).items?.[0]?.id;
-    expect(serverId, "precondition: the bootstrap seeded a server").toBeTruthy();
+    owner = await newSession(request, "drag");
+    const datacenter = await createDatacenter(request, owner);
+    const server = await createServer(request, owner, datacenter.id, { hostname: "drag-server" });
+
+    // The dropped external service in the last test comes from this account's own catalog.
+    const serviceResponse = await request.post(`${backend}/api/v1/external-services`, {
+      headers: owner.headers,
+      data: {
+        name: "Stripe",
+        kind: "payment",
+        endpoint: "https://api.stripe.com",
+        provider: "Stripe",
+        protocol: "HTTPS",
+        port: 443,
+        environment: "Production",
+      },
+    });
+    expect(serviceResponse.status(), "precondition: create external service").toBe(201);
 
     const stamp = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    // A server cannot host two mappings on one port, so each run picks fresh ports.
-    const port = 20000 + Math.floor(Math.random() * 9000);
+    // The account's server is new, so the fixed ports are free each time this suite runs.
     fixture = {
-      source: await createApplication(request, serverId!, `drag-src-${stamp}`, port),
-      target: await createApplication(request, serverId!, `drag-dst-${stamp}`, port + 1),
+      source: await createApplication(request, server.id, `drag-src-${stamp}`, 20000),
+      target: await createApplication(request, server.id, `drag-dst-${stamp}`, 20001),
     };
     originalConnections = connectionKeys(await connections(request));
   });
