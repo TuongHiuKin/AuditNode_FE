@@ -221,6 +221,18 @@ function defineCases(
 
       if (viewport.width !== DESKTOP.width || viewport.height !== DESKTOP.height) {
         await page.setViewportSize(viewport);
+        // Under 768 px the sidebar becomes a drawer over the canvas and slides out to
+        // -translate-x-full over 200 ms. Wait until its right edge has reached the left edge of
+        // the viewport, so the measurements below see the phone layout at rest.
+        await expect
+          .poll(
+            () =>
+              page
+                .locator("#app-sidebar")
+                .evaluate((element) => element.getBoundingClientRect().right),
+            { timeout: 5000 },
+          )
+          .toBeLessThanOrEqual(0);
       }
 
       if (form === "off") {
