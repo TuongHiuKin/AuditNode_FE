@@ -16,19 +16,19 @@
   color-scheme: dark;
 
   /* ── Core surfaces ── */
-  --background:       oklch(0.13 0.02 260);    /* #0b0e1a — deepest layer */
-  --panel:            oklch(0.16 0.02 260);    /* #10142a — sidebar/structural panels */
-  --surface:          oklch(0.19 0.018 258);   /* #161b2e — cards, drawers, modals */
-  --surface-hover:    oklch(0.22 0.018 258);   /* #1c2238 — interactive surface hover */
+  --background:       oklch(0.13 0.02 260);    /* deepest layer */
+  --panel:            oklch(0.16 0.02 260);    /* sidebar/structural panels */
+  --surface:          oklch(0.19 0.018 258);   /* cards, drawers, modals */
+  --surface-hover:    oklch(0.22 0.018 258);   /* interactive surface hover */
 
   /* ── Text hierarchy ── */
-  --foreground:          oklch(0.94 0.005 260);  /* #e8e9ec — primary text */
-  --muted-foreground:    oklch(0.68 0.015 255);  /* #9299a2 — secondary/muted text */
+  --foreground:          oklch(0.94 0.005 260);  /* primary text */
+  --muted-foreground:    oklch(0.68 0.015 255);  /* secondary/muted text */
 
   /* ── Semantic status ── */
-  --success:    oklch(0.72 0.18 155);   /* #2dd4a0 — healthy, online, pass */
-  --warning:    oklch(0.80 0.16 85);    /* #eab308 — caution, degraded */
-  --danger:     oklch(0.62 0.22 25);    /* #e5435f — critical, error, destructive */
+  --success:    oklch(0.72 0.18 155);   /* healthy, online, pass */
+  --warning:    oklch(0.80 0.16 85);    /* caution, degraded */
+  --danger:     oklch(0.62 0.22 25);    /* critical, error, destructive */
   /* ── Accent / Primary (Rose) ──
      Two roles, because one rose cannot do both at AA:
        --primary          a FILL (button/card background) that white text sits on: #c33951 → 4.91:1
@@ -38,7 +38,7 @@
   --primary-strong: #ff5a80;
 
   /* ── Borders & dividers ── */
-  --border:     oklch(0.25 0.015 258);  /* #262d42 — subtle structural borders */
+  --border:     oklch(0.25 0.015 258);  /* subtle structural borders */
 
   /* ── Ring / Focus ── */
   --ring:       oklch(0.62 0.22 25);    /* matches --danger / primary accent */
