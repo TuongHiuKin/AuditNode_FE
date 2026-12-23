@@ -27,6 +27,7 @@ import {
   hasDeploymentId,
   mapDependencyGraph,
   restoreTopologyState,
+  serverBoxHeight,
   stableGraphUuid,
   toTopologyState,
   validateConnection,
@@ -539,12 +540,32 @@ export function useDependencyLogic() {
 
         let currentFrameY = 100;
         const START_FRAME_X = 100;
+        const SERVER_WIDTH = 300;
+        const SERVER_COLUMN_STEP = 340;
+        const SERVER_ROW_GAP = 20;
+        const FRAME_LEFT = 50;
+        const FRAME_TOP = 80;
+        const FRAME_BOTTOM = 40;
+        const FRAME_ROW_GAP = 100;
 
         labelGroups.forEach((group) => {
           const cols = Math.min(3, Math.max(1, group.servers.length));
           const rows = Math.ceil(group.servers.length / cols);
-          const frameWidth = 400 + (cols - 1) * 340;
-          const frameHeight = 320 + (rows - 1) * 220;
+          const drawnApplications = group.servers.map((srv) =>
+            ((srv.applications ?? []) as Array<Record<string, unknown>>).filter((app, appIdx: number) =>
+              hasDeploymentId(app.portMappingId || app.id || `app-${appIdx}`)));
+          const serverHeights = drawnApplications.map((applications) => serverBoxHeight(applications.length));
+          const rowHeights = Array.from({ length: rows }, (_, row) =>
+            Math.max(0, ...serverHeights.slice(row * cols, row * cols + cols)));
+          const rowTops = rowHeights.map((_, row) =>
+            FRAME_TOP
+            + rowHeights.slice(0, row).reduce((total, value) => total + value, 0)
+            + row * SERVER_ROW_GAP);
+          const frameWidth = SERVER_WIDTH + 2 * FRAME_LEFT + (cols - 1) * SERVER_COLUMN_STEP;
+          const frameHeight = FRAME_TOP
+            + rowHeights.reduce((total, value) => total + value, 0)
+            + (rows - 1) * SERVER_ROW_GAP
+            + FRAME_BOTTOM;
 
           // Tier 1: Boundary Frame Node
           mappedNodes.push({
@@ -563,14 +584,15 @@ export function useDependencyLogic() {
             const col = srvIdx % cols;
             const row = Math.floor(srvIdx / cols);
             const serverNodeId = srv.serverId || srv.id || `srv-${srvIdx}`;
+            const height = serverHeights[srvIdx];
 
             mappedNodes.push({
               id: serverNodeId,
               type: "serverNode",
-              position: { x: 50 + col * 340, y: 80 + row * 220 },
+              position: { x: FRAME_LEFT + col * SERVER_COLUMN_STEP, y: rowTops[row] },
               parentId: group.frameId,
               extent: "parent",
-              style: { width: 300, height: 200 },
+              style: { width: SERVER_WIDTH, height },
               data: {
                 canEdit: srv.canEdit,
                 server: {
@@ -580,16 +602,15 @@ export function useDependencyLogic() {
                   osType: srv.osType,
                   labels: srv.labels,
                 },
-                width: 300,
-                height: 200,
+                width: SERVER_WIDTH,
+                height,
               },
               zIndex: -1,
             });
 
             // Tier 3: App Node (tọa độ tương đối bên trong Server)
-            srv.applications?.forEach((app: any, appIdx: number) => {
+            drawnApplications[srvIdx].forEach((app: any, appIdx: number) => {
               const deploymentId = app.portMappingId || app.id || `app-${appIdx}`;
-              if (!hasDeploymentId(deploymentId)) return;
               mappedNodes.push({
                 id: deploymentId,
                 type: "appNode",
@@ -614,7 +635,7 @@ export function useDependencyLogic() {
             });
           });
 
-          currentFrameY += frameHeight + 100;
+          currentFrameY += frameHeight + FRAME_ROW_GAP;
         });
 
         // Map connections to ReactFlow edges
@@ -634,11 +655,25 @@ export function useDependencyLogic() {
         // Fallback 2-Tier bình thường khi không filter theo Label
         const MAX_COLUMNS = 3;
         const X_SPACING = 450;
-        const Y_SPACING = 350;
+        const ROW_GAP = 150;
         const START_X = 100;
         const START_Y = 100;
+        const SERVER_WIDTH = 300;
 
-        data.servers?.forEach((srv: any, srvIdx: number) => {
+        const layoutServers = (data.servers ?? []).map((srv) => {
+          const applications = (srv.applications ?? []).filter((app) => hasDeploymentId(app.portMappingId));
+          return { srv, applications, height: serverBoxHeight(applications.length) };
+        });
+        const rowCount = Math.ceil(layoutServers.length / MAX_COLUMNS);
+        const rowTops: number[] = [];
+        for (let row = 0; row < rowCount; row += 1) {
+          const previousRowHeights = layoutServers
+            .slice((row - 1) * MAX_COLUMNS, row * MAX_COLUMNS)
+            .map((entry) => entry.height);
+          rowTops.push(row === 0 ? START_Y : rowTops[row - 1] + Math.max(0, ...previousRowHeights) + ROW_GAP);
+        }
+
+        layoutServers.forEach(({ srv, applications, height }, srvIdx: number) => {
           const col = srvIdx % MAX_COLUMNS;
           const row = Math.floor(srvIdx / MAX_COLUMNS);
           const serverNodeId = srv.serverId;
@@ -648,9 +683,9 @@ export function useDependencyLogic() {
             type: "serverNode",
             position: { 
               x: START_X + (col * X_SPACING), 
-              y: START_Y + (row * Y_SPACING) 
+              y: rowTops[row] 
             },
-            style: { width: 300, height: 200 },
+            style: { width: SERVER_WIDTH, height },
             data: {
               canEdit: srv.canEdit,
               server: {
@@ -660,14 +695,13 @@ export function useDependencyLogic() {
                 osType: srv.osType,
                 labels: srv.labels,
               },
-              width: 300,
-              height: 200
+              width: SERVER_WIDTH,
+              height
             },
             zIndex: -1,
           });
 
-          srv.applications?.forEach((app: any, appIdx: number) => {
-            if (!hasDeploymentId(app.portMappingId)) return;
+          applications.forEach((app: any, appIdx: number) => {
             mappedNodes.push({
               id: app.portMappingId,
               type: "appNode",
