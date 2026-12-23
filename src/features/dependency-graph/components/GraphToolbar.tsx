@@ -1,9 +1,9 @@
-import { Controls } from "@xyflow/react";
+import { Controls, useReactFlow } from "@xyflow/react";
 import { Camera, Plus, Briefcase } from "lucide-react";
 import { toPng } from "html-to-image";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/Button";
-import { resolveBackgroundColor } from "@/features/dependency-graph/exportBackground";
+import { cropForBounds, cropToPngOptions, EXPORT_MARGIN, MAX_EXPORT_SIDE } from "@/features/dependency-graph/exportCrop";
 
 interface GraphToolbarProps {
   onQuickAdd?: () => void;
@@ -13,6 +13,8 @@ interface GraphToolbarProps {
 }
 
 export function GraphToolbar({ onQuickAdd, onAddGroup, onAddBoundaryFrame, canEditStructure = false }: GraphToolbarProps) {
+  const { getNodes, getNodesBounds } = useReactFlow();
+
   const handleExport = () => {
     const flowElement = document.querySelector<HTMLElement>(".react-flow__viewport");
     if (!flowElement) {
@@ -20,12 +22,19 @@ export function GraphToolbar({ onQuickAdd, onAddGroup, onAddBoundaryFrame, canEd
       return;
     }
 
-    toPng(flowElement, {
-      backgroundColor: resolveBackgroundColor(flowElement),
-      style: {
-        transform: "none",
-      },
-    })
+    const visibleNodes = getNodes().filter((node) => !node.hidden);
+    if (visibleNodes.length === 0) {
+      toast.error("Export failed: the graph is empty.");
+      return;
+    }
+
+    const crop = cropForBounds(getNodesBounds(visibleNodes), { margin: EXPORT_MARGIN, maxSide: MAX_EXPORT_SIDE });
+    if (crop.width <= 0 || crop.height <= 0) {
+      toast.error("Export failed: the graph is empty.");
+      return;
+    }
+
+    toPng(flowElement, cropToPngOptions(flowElement, crop))
       .then((dataUrl) => {
         const link = document.createElement("a");
         link.download = "topology-dependency-graph.png";

@@ -1,15 +1,13 @@
 import { memo } from "react";
-import { NodeProps, NodeResizer, NodeToolbar, Position, getViewportForBounds, useReactFlow } from "@xyflow/react";
+import { NodeProps, NodeResizer, NodeToolbar, Position, useReactFlow } from "@xyflow/react";
 import { Trash2 } from "lucide-react";
 import { toPng } from "html-to-image";
 import { toast } from "sonner";
-import { resolveBackgroundColor } from "@/features/dependency-graph/exportBackground";
+import { cropForBounds, cropToPngOptions } from "@/features/dependency-graph/exportCrop";
 
 /** Characters Windows, macOS and Linux refuse in a file name. */
 const ILLEGAL_FILE_NAME_CHARS = /[<>:"/\\|?*\u0000-\u001F]/g;
 const FILE_NAME_FALLBACK = "boundary-frame";
-/** Resize handles are drawn inside the viewport, so the export has to drop them. */
-const RESIZE_CONTROL_CLASS = "react-flow__resize-control";
 
 function exportFileName(name: unknown): string {
   const cleaned = typeof name === "string" ? name.replace(ILLEGAL_FILE_NAME_CHARS, "").trim() : "";
@@ -39,27 +37,14 @@ export const BoundaryFrameNode = memo(({ id, data, selected }: NodeProps) => {
     }
 
     // Crop to this frame's own box, so the image ignores the current pan and zoom.
-    const bounds = getNodesBounds([frameNode]);
-    const width = Math.round(bounds.width);
-    const height = Math.round(bounds.height);
-    if (width <= 0 || height <= 0) {
+    const crop = cropForBounds(getNodesBounds([frameNode]));
+    if (crop.width <= 0 || crop.height <= 0) {
       toast.error("Export failed: the frame has no size.");
       return;
     }
-    const { x, y, zoom } = getViewportForBounds(bounds, width, height, 0.1, 1, 0);
 
     try {
-      const dataUrl = await toPng(viewportElement, {
-        backgroundColor: resolveBackgroundColor(viewportElement),
-        width,
-        height,
-        style: {
-          width: `${width}px`,
-          height: `${height}px`,
-          transform: `translate(${x}px, ${y}px) scale(${zoom})`,
-        },
-        filter: (node) => !(node as HTMLElement).classList?.contains(RESIZE_CONTROL_CLASS),
-      });
+      const dataUrl = await toPng(viewportElement, cropToPngOptions(viewportElement, crop));
       const link = document.createElement("a");
       link.download = exportFileName(data?.name);
       link.href = dataUrl;
