@@ -29,7 +29,7 @@ export function Topbar() {
   const { isMobile, open: mobileNavOpen, setOpen: setMobileNavOpen } = useMobileNav();
   return (
     <div className="z-20 shrink-0">
-      <header className="bg-panel/70 backdrop-blur-md border-b border-border px-3 md:px-6 flex flex-wrap items-center justify-between gap-2 py-2 md:h-16 md:flex-nowrap md:py-0">
+      <header className="bg-panel/70 backdrop-blur-md border-b border-border px-3 md:px-6 flex flex-wrap items-center justify-between gap-2 py-2 md:min-h-16 md:py-0">
         {isMobile && (
           <button
             type="button"
@@ -57,7 +57,7 @@ export function Topbar() {
         })}
       </div>
 
-      <div className="flex w-full flex-wrap items-center gap-3 md:w-auto md:flex-nowrap md:gap-4">
+      <div className="flex w-full flex-wrap items-center gap-3 md:w-auto md:gap-4">
         {view === "shared" && <label className="grid gap-0.5 text-[10px] uppercase tracking-wider text-muted-foreground">Shared by
           <select aria-label="Shared catalog owner" value={filters.ownerUserId ?? ""} onChange={(event) => setFilters({ ownerUserId: event.target.value || null, labelKey: null, labelValue: null })} className="h-[34px] min-w-40 rounded-lg border border-border bg-surface px-2 text-xs normal-case tracking-normal text-foreground">
             {sharedOwners.length === 0 && <option value="">No shared owners</option>}

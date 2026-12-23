@@ -216,7 +216,7 @@ export function InventoryLayout() {
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-background font-body p-3 md:p-6 pb-0 gap-3 md:gap-4">
 
       {/* ── Top Row: Tabs + Action Buttons ── */}
-      <div className="flex justify-between items-center shrink-0">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
 
         {/* Left: Tab Switcher */}
         <div className="flex items-center gap-1 bg-surface border border-border p-1 rounded-xl shrink-0 shadow-sm">
@@ -239,17 +239,17 @@ export function InventoryLayout() {
         </div>
 
         {/* Right: Action Buttons */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
           {isSelectionMode ? (
-            <div className="flex items-center gap-4 bg-primary/5 border border-primary/20 px-4 py-1.5 rounded-xl animate-in slide-in-from-right-4 duration-300">
-              <div className="flex flex-col">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 bg-primary/5 border border-primary/20 px-4 py-1.5 rounded-xl animate-in slide-in-from-right-4 duration-300">
+              <div className="flex min-w-0 flex-col">
                 <p className="text-[10px] text-primary-strong font-bold uppercase tracking-widest leading-none mb-0.5 font-label">Export Selection Mode</p>
                 <p className="text-sm font-semibold text-foreground">
                   {selectedIds.length === 0 ? "Select rows to export..." : `${selectedIds.length} entities selected`}
                 </p>
               </div>
-              <div className="h-8 w-[1px] bg-primary/20 mx-1" />
-              <div className="flex items-center gap-2">
+              <div className="hidden h-8 w-[1px] bg-primary/20 mx-1 md:block" />
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   onClick={disableSelectionMode}
                   className="px-4 h-[34px] text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
@@ -301,7 +301,7 @@ export function InventoryLayout() {
                   {isExportOpen && (
                     <>
                       <div className="fixed inset-0 z-40" onClick={() => setIsExportOpen(false)} />
-                      <div className="absolute right-0 top-full mt-2 w-64 bg-surface border border-border rounded-lg shadow-xl overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200">
+                      <div className="absolute left-0 top-full mt-2 w-64 bg-surface border border-border rounded-lg shadow-xl overflow-hidden z-50 animate-in fade-in slide-in-from-top-2 duration-200 md:left-auto md:right-0">
                         <button
                           onClick={() => enableSelectionMode("excel")}
                           className="flex items-center w-full text-left px-4 py-3 hover:bg-background text-sm text-foreground transition-colors border-b border-border/50"
@@ -322,7 +322,7 @@ export function InventoryLayout() {
                 </div>
               </div>
 
-              <div className="h-5 w-px bg-border mx-1" />
+              <div className="hidden h-5 w-px bg-border mx-1 md:block" />
 
               <button
                 onClick={() => {
@@ -349,7 +349,7 @@ export function InventoryLayout() {
 
         {/* Filter Bar — dark panel background, inside the card */}
         <div className="shrink-0 flex items-center gap-3 px-4 py-3 bg-surface border-b border-border">
-          <div ref={setToolbarEl} className="flex items-center gap-3 flex-1" />
+          <div ref={setToolbarEl} className="flex min-w-0 flex-1 flex-wrap items-center gap-3" />
         </div>
 
         {/* Table Content */}
