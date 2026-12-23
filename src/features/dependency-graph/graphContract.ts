@@ -126,6 +126,16 @@ export function hasDeploymentId(value: unknown): value is string {
   return typeof value === "string" && value.length > 0 && value !== EMPTY_GUID;
 }
 
+const SERVER_BOX_WIDTH = 300;
+const SERVER_BOX_MIN_HEIGHT = 200;
+const SERVER_BOX_HEADER_HEIGHT = 80;
+const APPLICATION_ROW_STEP = 60;
+
+/** Height a server box needs to hold the given number of applications without overlap. */
+export function serverBoxHeight(applicationCount: number): number {
+  return Math.max(SERVER_BOX_MIN_HEIGHT, SERVER_BOX_HEADER_HEIGHT + applicationCount * APPLICATION_ROW_STEP);
+}
+
 export function stableGraphUuid(value: string): string {
   const hashes = [2166136261, 2166136261 ^ 0x9e3779b9, 2166136261 ^ 0x85ebca6b, 2166136261 ^ 0xc2b2ae35];
   for (const character of value) {
@@ -159,13 +169,35 @@ export function isExternalServiceNode(node: Node): boolean {
 
 export function mapDependencyGraph(data: DependencyMapResponse): { nodes: GraphNode[]; edges: Edge[] } {
   const nodes: GraphNode[] = [];
-  (data.servers ?? []).forEach((server, serverIndex) => {
+  const GRID_COLUMNS = 3;
+  const COLUMN_STEP = 450;
+  const ROW_GAP = 150;
+  const GRID_START_X = 100;
+  const GRID_START_Y = 100;
+  const servers = data.servers ?? [];
+  const drawnApplications = servers.map((server) => server.applications.filter((application) => hasDeploymentId(application.portMappingId)));
+  const boxHeights = drawnApplications.map((applications) => serverBoxHeight(applications.length));
+  const rowCount = Math.ceil(servers.length / GRID_COLUMNS);
+  const rowTops: number[] = [];
+  for (let row = 0; row < rowCount; row += 1) {
+    const previousRowHeights = boxHeights.slice((row - 1) * GRID_COLUMNS, row * GRID_COLUMNS);
+    rowTops.push(row === 0
+      ? GRID_START_Y
+      : rowTops[row - 1] + Math.max(0, ...previousRowHeights) + ROW_GAP);
+  }
+
+  servers.forEach((server, serverIndex) => {
     const serverNodeId = server.serverId || server.id;
+    const height = boxHeights[serverIndex];
+    const applications = drawnApplications[serverIndex];
     nodes.push({
       id: serverNodeId,
       type: "serverNode",
-      position: { x: 100 + (serverIndex % 3) * 450, y: 100 + Math.floor(serverIndex / 3) * 350 },
-      style: { width: 300, height: 200 },
+      position: {
+        x: GRID_START_X + (serverIndex % GRID_COLUMNS) * COLUMN_STEP,
+        y: rowTops[Math.floor(serverIndex / GRID_COLUMNS)],
+      },
+      style: { width: SERVER_BOX_WIDTH, height },
       data: {
         canEdit: server.canEdit,
         server: {
@@ -175,14 +207,13 @@ export function mapDependencyGraph(data: DependencyMapResponse): { nodes: GraphN
           osType: server.osType,
           labels: server.labels,
         },
-        width: 300,
-        height: 200,
+        width: SERVER_BOX_WIDTH,
+        height,
       },
       zIndex: -1,
     });
 
-    server.applications.forEach((application, appIndex) => {
-      if (!hasDeploymentId(application.portMappingId)) return;
+    applications.forEach((application, appIndex) => {
       nodes.push({
         id: application.portMappingId,
         type: "appNode",
@@ -480,6 +511,12 @@ export function restoreTopologyState(
   const nodes = state.nodes.flatMap<Node>((saved) => {
     const live = liveByIdentity.get(saved.referenceId ?? "") ?? liveByIdentity.get(saved.id);
     if (live) {
+      const savedSize = {
+        ...(saved.width === null ? {} : { width: saved.width }),
+        ...(saved.height === null ? {} : { height: saved.height }),
+      };
+      // A server node draws its box from `data.width/height`, so the saved size has to reach both.
+      const isServer = saved.nodeType === "server" || saved.nodeType === "serverNode";
       return [{
         ...live,
         id: saved.id,
@@ -487,11 +524,8 @@ export function restoreTopologyState(
         position: { x: saved.x, y: saved.y },
         parentId: saved.parentNodeId ?? undefined,
         extent: saved.parentNodeId ? "parent" : live.extent,
-        style: {
-          ...live.style,
-          ...(saved.width === null ? {} : { width: saved.width }),
-          ...(saved.height === null ? {} : { height: saved.height }),
-        },
+        style: { ...live.style, ...savedSize },
+        ...(isServer ? { data: { ...live.data, ...savedSize } } : {}),
       }];
     }
     if (saved.nodeType === "restricted" || saved.isRestricted) return [{

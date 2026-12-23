@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useDependencyLogic } from "@/features/dependency-graph/hooks/useDependencyLogic";
 import apiClient from "@/shared/api/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ReactFlowProvider } from "@xyflow/react";
+import { ReactFlowProvider, type Node } from "@xyflow/react";
 import React from "react";
 import { toTopologyState } from "@/features/dependency-graph/graphContract";
 import { CatalogAccessProvider, useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
@@ -44,6 +44,165 @@ const createTestQueryClient = () => new QueryClient({
     },
   },
 });
+
+// FE-202: the same overlap facts the graph contract pins, measured on the nodes the hook draws
+// after auto-map in the grid layout, in the label layout and in the frames of the label layout.
+const APP_NODE_SIZE = { width: 240, height: 44 };
+
+type Box = { x: number; y: number; width: number; height: number };
+
+function nodeBoxSize(node: Node): { width: number; height: number } {
+  if (node.type === "appNode") return APP_NODE_SIZE;
+  return { width: Number(node.style?.width ?? 0), height: Number(node.style?.height ?? 0) };
+}
+
+function absoluteBox(node: Node, byId: Map<string, Node>): Box {
+  let x = node.position.x;
+  let y = node.position.y;
+  let parentId = node.parentId;
+  const seen = new Set<string>([node.id]);
+  while (parentId && !seen.has(parentId)) {
+    seen.add(parentId);
+    const parent = byId.get(parentId);
+    if (!parent) break;
+    x += parent.position.x;
+    y += parent.position.y;
+    parentId = parent.parentId;
+  }
+  const size = nodeBoxSize(node);
+  return { x, y, width: size.width, height: size.height };
+}
+
+function boxesIntersect(left: Box, right: Box): boolean {
+  return left.x < right.x + right.width
+    && left.x + left.width > right.x
+    && left.y < right.y + right.height
+    && left.y + left.height > right.y;
+}
+
+function boxInside(inner: Box, outer: Box): boolean {
+  return inner.x >= outer.x
+    && inner.y >= outer.y
+    && inner.x + inner.width <= outer.x + outer.width
+    && inner.y + inner.height <= outer.y + outer.height;
+}
+
+function describeBox(box: Box): string {
+  return `x=${box.x} y=${box.y} w=${box.width} h=${box.height}`;
+}
+
+function expectedServerHeight(applicationCount: number): number {
+  return Math.max(200, 80 + applicationCount * 60);
+}
+
+function layoutProblems(nodes: Node[]): string[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const problems: string[] = [];
+  const servers = nodes.filter((node) => node.type === "serverNode");
+  const applications = nodes.filter((node) => node.type === "appNode");
+  const frames = nodes.filter((node) => node.type === "boundaryFrame");
+
+  for (const server of servers) {
+    const box = absoluteBox(server, byId);
+    const own = applications.filter((application) => application.parentId === server.id);
+    const styleHeight = Number(server.style?.height ?? 0);
+    const dataHeight = (server.data as { height?: unknown }).height;
+    if (styleHeight !== dataHeight) {
+      problems.push(`server ${server.id} draws height ${styleHeight} but data.height is ${String(dataHeight)}`);
+    }
+    if (styleHeight !== expectedServerHeight(own.length)) {
+      problems.push(`server ${server.id} with ${own.length} applications is ${styleHeight} tall, expected ${expectedServerHeight(own.length)}`);
+    }
+    own.forEach((application, index) => {
+      const current = absoluteBox(application, byId);
+      if (!boxInside(current, box)) {
+        problems.push(`${application.id} [${describeBox(current)}] is outside server ${server.id} [${describeBox(box)}]`);
+      }
+      for (const other of own.slice(index + 1)) {
+        const otherBox = absoluteBox(other, byId);
+        if (boxesIntersect(current, otherBox)) {
+          problems.push(`${application.id} [${describeBox(current)}] overlaps ${other.id} [${describeBox(otherBox)}]`);
+        }
+      }
+    });
+  }
+
+  servers.forEach((server, index) => {
+    const box = absoluteBox(server, byId);
+    for (const other of servers.slice(index + 1)) {
+      const otherBox = absoluteBox(other, byId);
+      if (boxesIntersect(box, otherBox)) {
+        problems.push(`server ${server.id} [${describeBox(box)}] overlaps server ${other.id} [${describeBox(otherBox)}]`);
+      }
+    }
+  });
+
+  for (const frame of frames) {
+    const box = absoluteBox(frame, byId);
+    for (const server of servers.filter((candidate) => candidate.parentId === frame.id)) {
+      const serverBox = absoluteBox(server, byId);
+      if (!boxInside(serverBox, box)) {
+        problems.push(`server ${server.id} [${describeBox(serverBox)}] is outside frame ${frame.id} [${describeBox(box)}]`);
+      }
+    }
+  }
+  frames.forEach((frame, index) => {
+    const box = absoluteBox(frame, byId);
+    for (const other of frames.slice(index + 1)) {
+      const otherBox = absoluteBox(other, byId);
+      if (boxesIntersect(box, otherBox)) {
+        problems.push(`frame ${frame.id} [${describeBox(box)}] overlaps frame ${other.id} [${describeBox(otherBox)}]`);
+      }
+    }
+  });
+
+  return problems;
+}
+
+function layoutApplications(serverId: string, applicationCount: number) {
+  return Array.from({ length: applicationCount }, (_, index) => ({
+    id: `mapping-${serverId}-${index + 1}`,
+    appId: `app-${serverId}-${index + 1}`,
+    serverId,
+    portMappingId: `mapping-${serverId}-${index + 1}`,
+    name: `${serverId} app ${index + 1}`,
+    port: 8000 + index,
+    protocol: "TCP",
+    riskLevel: "Low",
+    canEdit: true,
+  }));
+}
+
+function layoutServer(
+  serverId: string,
+  applicationCount: number,
+  labels: Array<{ key: string; value: string }> = [],
+) {
+  return {
+    id: serverId,
+    serverId,
+    hostname: `${serverId}-host`,
+    ipAddress: "10.0.0.1",
+    labels,
+    canEdit: true,
+    applications: layoutApplications(serverId, applicationCount),
+  };
+}
+
+function mockLayoutApi(servers: unknown[], onMapCall?: () => void) {
+  vi.mocked(apiClient.get).mockImplementation((url: string) => {
+    if (url === "/api/v1/topology/map") {
+      onMapCall?.();
+      return Promise.resolve({ data: { servers, connections: [] } });
+    }
+    if (url === "/api/v1/topology/state") return Promise.resolve({ data: { nodes: [], edges: [] } });
+    if (url === "/api/v1/applications" || url === "/api/v1/servers" || url === "/api/v1/datacenters") {
+      return Promise.resolve({ data: { items: [], nextCursor: null, hasNextPage: false } });
+    }
+    if (url === "/api/v1/external-services") return Promise.resolve({ data: [] });
+    return Promise.reject(new Error(`Unknown URL: ${url}`));
+  });
+}
 
 describe("useDependencyLogic", () => {
   const ownerB = "22222222-2222-4222-8222-222222222222";
@@ -478,6 +637,49 @@ describe("useDependencyLogic", () => {
     const externalNode = result.current.nodes.find((node) => node.type === "externalServiceNode");
     expect(externalNode?.id).toBe("external-stripe-1");
     expect((externalNode?.data as { service: { name: string } }).service.name).toBe("Stripe");
+  });
+
+  it("lays out 1, 3, 4 and 10-application servers without overlap after auto-map in the grid layout", async () => {
+    const servers = [
+      layoutServer("srv-1", 10),
+      layoutServer("srv-2", 4),
+      layoutServer("srv-3", 3),
+      layoutServer("srv-4", 1),
+    ];
+    let mapCalls = 0;
+    mockLayoutApi(servers, () => { mapCalls += 1; });
+
+    const { result } = renderHook(() => useDependencyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "serverNode")).toHaveLength(4));
+    expect(mapCalls).toBe(1);
+
+    await act(async () => { await result.current.handleAutoMap("production"); });
+    await waitFor(() => expect(mapCalls).toBe(2));
+    await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "appNode")).toHaveLength(18));
+
+    expect(layoutProblems(result.current.nodes)).toEqual([]);
+  });
+
+  it("lays out servers and label frames without overlap after auto-map in the label layout", async () => {
+    const web = [{ key: "tier", value: "web" }];
+    const data = [{ key: "tier", value: "data" }];
+    const servers = [
+      layoutServer("srv-1", 10, web),
+      layoutServer("srv-2", 4, web),
+      layoutServer("srv-3", 3, data),
+      layoutServer("srv-4", 1, data),
+    ];
+    mockLayoutApi(servers);
+
+    const { result } = renderHook(() => useDependencyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "serverNode")).toHaveLength(4));
+
+    act(() => { result.current.setSelectedLabels(["tier=web", "tier=data"]); });
+
+    await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "boundaryFrame")).toHaveLength(2));
+    await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "appNode")).toHaveLength(18));
+
+    expect(layoutProblems(result.current.nodes)).toEqual([]);
   });
 });
 

@@ -481,3 +481,191 @@ describe("Phase 7 graph contract", () => {
     expect(externalEdges[0].data).toEqual(expect.objectContaining({ dependencyId: "dep-2" }));
   });
 });
+
+// FE-202: a server box is as tall as its applications need, the row below clears the tallest box
+// of the row above, and a restored server keeps the size it was saved with.
+const APP_NODE_SIZE = { width: 240, height: 44 };
+
+type Box = { x: number; y: number; width: number; height: number };
+
+function boxOfServer(node: Node): Box {
+  return {
+    x: node.position.x,
+    y: node.position.y,
+    width: Number(node.style?.width ?? 0),
+    height: Number(node.style?.height ?? 0),
+  };
+}
+
+function boxOfApplication(application: Node, server: Node): Box {
+  return {
+    x: server.position.x + application.position.x,
+    y: server.position.y + application.position.y,
+    width: APP_NODE_SIZE.width,
+    height: APP_NODE_SIZE.height,
+  };
+}
+
+function boxesIntersect(left: Box, right: Box): boolean {
+  return left.x < right.x + right.width
+    && left.x + left.width > right.x
+    && left.y < right.y + right.height
+    && left.y + left.height > right.y;
+}
+
+function boxInside(inner: Box, outer: Box): boolean {
+  return inner.x >= outer.x
+    && inner.y >= outer.y
+    && inner.x + inner.width <= outer.x + outer.width
+    && inner.y + inner.height <= outer.y + outer.height;
+}
+
+function formatBox(box: Box): string {
+  return `x=${box.x} y=${box.y} w=${box.width} h=${box.height}`;
+}
+
+function serverFixture(serverId: string, applicationCount: number) {
+  return {
+    id: `server-node-${serverId}`,
+    serverId,
+    hostname: `${serverId}-host`,
+    ipAddress: "10.0.0.1",
+    canEdit: true,
+    labels: [],
+    applications: Array.from({ length: applicationCount }, (_, index) => ({
+      id: `mapping-${serverId}-${index + 1}`,
+      appId: `app-${serverId}-${index + 1}`,
+      serverId,
+      portMappingId: `mapping-${serverId}-${index + 1}`,
+      name: `${serverId} app ${index + 1}`,
+      port: 8000 + index,
+      protocol: "TCP",
+      canEdit: true,
+    })),
+  };
+}
+
+function expectedBoxHeight(applicationCount: number): number {
+  return Math.max(200, 80 + applicationCount * 60);
+}
+
+describe("server box layout", () => {
+  it.each([1, 3, 4, 10])("fits %i applications in a server box without overlap", (applicationCount) => {
+    const graph = mapDependencyGraph({
+      servers: [serverFixture("server-1", applicationCount)],
+      connections: [],
+    });
+    const server = graph.nodes.find((node) => node.type === "serverNode")!;
+    const height = expectedBoxHeight(applicationCount);
+
+    expect(server.style?.width).toBe(300);
+    expect(server.style?.height).toBe(height);
+    expect(server.data).toEqual(expect.objectContaining({ width: 300, height }));
+
+    const box = boxOfServer(server);
+    const applications = graph.nodes.filter((node) => node.type === "appNode");
+    expect(applications).toHaveLength(applicationCount);
+
+    const problems: string[] = [];
+    applications.forEach((application, index) => {
+      const current = boxOfApplication(application, server);
+      if (!boxInside(current, box)) {
+        problems.push(`${application.id} [${formatBox(current)}] is outside server ${server.id} [${formatBox(box)}]`);
+      }
+      for (const other of applications.slice(index + 1)) {
+        const otherBox = boxOfApplication(other, server);
+        if (boxesIntersect(current, otherBox)) {
+          problems.push(`${application.id} [${formatBox(current)}] overlaps ${other.id} [${formatBox(otherBox)}]`);
+        }
+      }
+    });
+    expect(problems).toEqual([]);
+  });
+
+  it("starts the second row of servers below the tallest box of the row above, keeping the grid gap", () => {
+    const singleAppServers = [serverFixture("server-1", 1), serverFixture("server-2", 1), serverFixture("server-3", 1), serverFixture("server-4", 1)];
+    const baseline = mapDependencyGraph({ servers: singleAppServers, connections: [] });
+    const baselineBoxes = baseline.nodes.filter((node) => node.type === "serverNode").map(boxOfServer);
+    const baselineTop = Math.min(...baselineBoxes.map((box) => box.y));
+    const baselineFirstRowBottom = Math.max(
+      ...baselineBoxes.filter((box) => box.y === baselineTop).map((box) => box.y + box.height),
+    );
+    const baselineSecondRow = baselineBoxes.find((box) => box.y > baselineTop)!;
+    const gridGap = baselineSecondRow.y - baselineFirstRowBottom;
+    expect(gridGap).toBe(150);
+
+    const tallServers = [
+      serverFixture("server-1", 10),
+      serverFixture("server-2", 1),
+      serverFixture("server-3", 1),
+      serverFixture("server-4", 1),
+    ];
+    const tallCounts = [10, 1, 1, 1];
+    const graph = mapDependencyGraph({ servers: tallServers, connections: [] });
+    const serversWithBoxes = graph.nodes
+      .filter((node) => node.type === "serverNode")
+      .map((node, index) => ({ applications: tallCounts[index], box: boxOfServer(node) }));
+    const top = Math.min(...serversWithBoxes.map(({ box }) => box.y));
+    const firstRow = serversWithBoxes.filter(({ box }) => box.y === top);
+    const secondRow = serversWithBoxes.filter(({ box }) => box.y > top);
+    // The box each first-row server needs for its applications decides where the row ends.
+    const firstRowBottom = Math.max(
+      ...firstRow.map(({ applications, box }) => box.y + expectedBoxHeight(applications)),
+    );
+
+    expect(firstRow).toHaveLength(3);
+    expect(secondRow).toHaveLength(1);
+    firstRow.forEach(({ box }) => expect(boxesIntersect(box, secondRow[0].box)).toBe(false));
+    expect(secondRow[0].box.y - firstRowBottom).toBe(gridGap);
+  });
+
+  it("restores a saved server with the saved position and size in both style and data", () => {
+    const live = mapDependencyGraph({ servers: [serverFixture("server-1", 10)], connections: [] });
+    const liveServer = live.nodes.find((node) => node.id === "server-1")!;
+    expect(liveServer.style?.height).toBe(680);
+
+    const restored = restoreTopologyState({
+      nodes: [{
+        id: "server-1",
+        nodeType: "server",
+        label: "server-1-host",
+        x: 210,
+        y: 120,
+        width: 320,
+        height: 520,
+        parentNodeId: null,
+        referenceId: "server-1",
+      }],
+      edges: [],
+    }, live);
+
+    const server = restored.nodes.find((node) => node.id === "server-1")!;
+    expect(server.position).toEqual({ x: 210, y: 120 });
+    expect(server.style).toEqual(expect.objectContaining({ width: 320, height: 520 }));
+    expect(server.data).toEqual(expect.objectContaining({ width: 320, height: 520 }));
+  });
+
+  it("keeps the live server size when the saved node has no size", () => {
+    const live = mapDependencyGraph({ servers: [serverFixture("server-1", 10)], connections: [] });
+
+    const restored = restoreTopologyState({
+      nodes: [{
+        id: "server-1",
+        nodeType: "server",
+        label: "server-1-host",
+        x: 210,
+        y: 120,
+        width: null,
+        height: null,
+        parentNodeId: null,
+        referenceId: "server-1",
+      }],
+      edges: [],
+    }, live);
+
+    const server = restored.nodes.find((node) => node.id === "server-1")!;
+    expect(server.position).toEqual({ x: 210, y: 120 });
+    expect(server.style).toEqual(expect.objectContaining({ width: 300, height: 680 }));
+    expect(server.data).toEqual(expect.objectContaining({ width: 300, height: 680 }));
+  });
+});
