@@ -1,7 +1,9 @@
 import { Controls } from "@xyflow/react";
 import { Camera, Plus, Briefcase } from "lucide-react";
 import { toPng } from "html-to-image";
+import { toast } from "sonner";
 import { Button } from "@/shared/ui/Button";
+import { resolveBackgroundColor } from "@/features/dependency-graph/exportBackground";
 
 interface GraphToolbarProps {
   onQuickAdd?: () => void;
@@ -12,11 +14,14 @@ interface GraphToolbarProps {
 
 export function GraphToolbar({ onQuickAdd, onAddGroup, onAddBoundaryFrame, canEditStructure = false }: GraphToolbarProps) {
   const handleExport = () => {
-    const flowElement = document.querySelector(".react-flow__viewport") as HTMLElement;
-    if (!flowElement) return;
+    const flowElement = document.querySelector<HTMLElement>(".react-flow__viewport");
+    if (!flowElement) {
+      toast.error("Export failed: the graph is not on the canvas.");
+      return;
+    }
 
     toPng(flowElement, {
-      backgroundColor: "var(--color-background)",
+      backgroundColor: resolveBackgroundColor(flowElement),
       style: {
         transform: "none",
       },
@@ -29,6 +34,7 @@ export function GraphToolbar({ onQuickAdd, onAddGroup, onAddBoundaryFrame, canEd
       })
       .catch((err) => {
         console.error("Export failed:", err);
+        toast.error("Export failed. Try again.");
       });
   };
 

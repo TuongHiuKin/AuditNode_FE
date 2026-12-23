@@ -3,27 +3,13 @@ import { NodeProps, NodeResizer, NodeToolbar, Position, getViewportForBounds, us
 import { Trash2 } from "lucide-react";
 import { toPng } from "html-to-image";
 import { toast } from "sonner";
+import { resolveBackgroundColor } from "@/features/dependency-graph/exportBackground";
 
 /** Characters Windows, macOS and Linux refuse in a file name. */
 const ILLEGAL_FILE_NAME_CHARS = /[<>:"/\\|?*\u0000-\u001F]/g;
 const FILE_NAME_FALLBACK = "boundary-frame";
 /** Resize handles are drawn inside the viewport, so the export has to drop them. */
 const RESIZE_CONTROL_CLASS = "react-flow__resize-control";
-/** The canvas ignores `var(...)`, and a tinted token must reach it resolved. */
-const BACKGROUND_TOKEN = "--color-background";
-const TRANSPARENT = "rgba(0, 0, 0, 0)";
-
-/**
- * A canvas cannot resolve `var(...)`, so the background has to arrive as a colour.
- * The token resolves through `getComputedStyle`; when it is still a reference,
- * the element's own computed background is the next best real colour.
- */
-function resolveBackgroundColor(element: HTMLElement): string | undefined {
-  const token = getComputedStyle(element).getPropertyValue(BACKGROUND_TOKEN).trim();
-  if (token && !token.includes("var(")) return token;
-  const rendered = getComputedStyle(element).backgroundColor;
-  return rendered && rendered !== TRANSPARENT ? rendered : undefined;
-}
 
 function exportFileName(name: unknown): string {
   const cleaned = typeof name === "string" ? name.replace(ILLEGAL_FILE_NAME_CHARS, "").trim() : "";
