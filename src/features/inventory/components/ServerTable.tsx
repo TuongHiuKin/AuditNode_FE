@@ -151,7 +151,7 @@ export function ServerTable({
     <>
       {!filterId ? (
         <>
-          <div className="w-64">
+          <div className="w-full md:w-64">
             <UniversalSearch
               value={searchQuery}
               onChange={setSearchQuery}
@@ -161,7 +161,7 @@ export function ServerTable({
             />
           </div>
 
-          <div className="h-5 w-px bg-border mx-1" />
+          <div className="hidden h-5 w-px bg-border mx-1 md:block" />
 
           <Dropdown
             label="Select Datacenter"
@@ -172,7 +172,7 @@ export function ServerTable({
             addLabel="Add Datacenter"
           />
 
-          <div className="h-5 w-px bg-border mx-1" />
+          <div className="hidden h-5 w-px bg-border mx-1 md:block" />
 
           <Dropdown
             label="Environment"
@@ -181,12 +181,14 @@ export function ServerTable({
             onChange={setEnvFilter}
           />
 
-          <div className="h-5 w-px bg-border mx-1" />
+          <div className="hidden h-5 w-px bg-border mx-1 md:block" />
 
-          <LabelFilterDropdown
-            selectedKeys={selectedLabelKeys}
-            onChange={setSelectedLabelKeys}
-          />
+          <div className="w-full md:w-auto">
+            <LabelFilterDropdown
+              selectedKeys={selectedLabelKeys}
+              onChange={setSelectedLabelKeys}
+            />
+          </div>
         </>
       ) : (
         <div className="flex items-center gap-2 text-xs text-muted-foreground bg-surface px-3 py-2 rounded-lg border border-border">
