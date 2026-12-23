@@ -29,7 +29,7 @@ export function Topbar() {
   const { isMobile, open: mobileNavOpen, setOpen: setMobileNavOpen } = useMobileNav();
   return (
     <div className="z-20 shrink-0">
-      <header className="bg-panel/70 backdrop-blur-md border-b border-border px-3 md:px-6 flex flex-wrap items-center justify-between gap-2 py-2 md:min-h-16 md:py-0">
+      <header className="bg-panel/70 backdrop-blur-md border-b border-border px-3 md:px-6 flex flex-wrap items-center justify-between gap-2 py-2 md:min-h-16 md:py-1">
         {isMobile && (
           <button
             type="button"
