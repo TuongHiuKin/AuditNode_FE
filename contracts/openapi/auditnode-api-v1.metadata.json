@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "backendCommit": "1821d583d77113862d6fa8896dda8746c4fd422d",
+  "backendCommit": "793f57aa006cc3f02fc3501e6c30c004041f4080",
   "openApiDocument": "/openapi/v1.json",
   "artifact": "auditnode-api-v1.json",
-  "sha256": "7fc510bdba49d6d91c602e1bba44bacfdf935ae6b7e8f43986be8b10c432e254"
+  "sha256": "90fc43d2cd6982031c21128e11b19ad616d847bfa1de3b793b50911deb6c58ea"
 }
