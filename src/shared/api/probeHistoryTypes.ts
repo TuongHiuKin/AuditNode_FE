@@ -1,15 +1,11 @@
 /**
- * The probe status history read model. These types mirror the history route in the API's
- * `docs/API.md`; the generated contract is pinned to an older backend commit, so the shape lives
- * here until the contract is regenerated.
+ * The probe status history read model, derived from `components["schemas"]` in the generated
+ * contract (`v1-contract.ts`).
  */
 
+import type { components } from "./v1-contract";
+
+type ProbeStatusChangeDto = components["schemas"]["ProbeStatusChangeDto"];
+
 /** One transition the probe recorded for a port mapping, inside the server's retention window. */
-export interface ProbeStatusHistoryEntry {
-  /** The status the mapping had before the check. */
-  oldStatus: string;
-  /** The status the check produced. */
-  newStatus: string;
-  /** When the transition was recorded (ISO 8601, UTC). */
-  at: string;
-}
+export type ProbeStatusHistoryEntry = ProbeStatusChangeDto;
