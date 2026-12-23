@@ -90,7 +90,7 @@ export function ExternalServices() {
   };
 
   return (
-    <main className="flex h-full flex-col gap-5 overflow-auto bg-background p-8">
+    <div className="flex h-full flex-col gap-5 overflow-auto bg-background p-8">
       <header>
         <h1 className="flex items-center gap-2 text-xl font-bold">
           <Cloud className="text-primary-strong" />External services
@@ -241,6 +241,6 @@ export function ExternalServices() {
           </tbody>
         </table>
       )}
-    </main>
+    </div>
   );
 }

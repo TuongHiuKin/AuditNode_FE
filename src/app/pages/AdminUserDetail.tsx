@@ -23,7 +23,7 @@ export function AdminUserDetail() {
   const catalog = useOwnerCatalog(id);
 
   return (
-    <main className="flex h-full flex-col gap-5 overflow-auto bg-background p-8">
+    <div className="flex h-full flex-col gap-5 overflow-auto bg-background p-8">
       <header className="flex items-start justify-between gap-4">
         <div>
           <Link to="/admin/users" className="mb-2 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
@@ -65,7 +65,7 @@ export function AdminUserDetail() {
       {catalog.status === "success" && catalog.data && tab === "sharing" && (
         <SharingTab ownerUserId={catalog.data.ownerUserId} labels={catalog.data.labels} />
       )}
-    </main>
+    </div>
   );
 }
 

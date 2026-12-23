@@ -40,7 +40,7 @@ export function AdminUsers() {
   };
 
   return (
-    <main className="flex h-full flex-col gap-5 overflow-auto bg-background p-8">
+    <div className="flex h-full flex-col gap-5 overflow-auto bg-background p-8">
       <header>
         <h1 className="flex items-center gap-2 text-xl font-bold"><Users className="text-primary-strong" />User management</h1>
         <p className="text-sm text-muted-foreground">Manage identities and system administrators.</p>
@@ -98,6 +98,6 @@ export function AdminUsers() {
         <span className="px-2 py-1 text-sm">Page {page + 1}</span>
         <button disabled={(users.data?.length ?? 0) < size} onClick={() => setPage((value) => value + 1)} className="rounded border border-border px-3 py-1 disabled:opacity-40">Next</button>
       </div>
-    </main>
+    </div>
   );
 }
