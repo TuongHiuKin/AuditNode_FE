@@ -21,6 +21,11 @@
   --surface:          oklch(0.19 0.018 258);   /* cards, drawers, modals */
   --surface-hover:    oklch(0.22 0.018 258);   /* interactive surface hover */
 
+  /* ── Graph canvas (React Flow) ──
+     React Flow paints .react-flow__background from --xy-background-color and falls back to
+     its own dark #141414. Point it at the app background so the canvas matches the export. */
+  --xy-background-color: var(--background);
+
   /* ── Text hierarchy ── */
   --foreground:          oklch(0.94 0.005 260);  /* primary text */
   --muted-foreground:    oklch(0.68 0.015 255);  /* secondary/muted text */

@@ -244,7 +244,9 @@ export function mapDependencyGraph(data: DependencyMapResponse): { nodes: GraphN
       const externalNode = nodes.find((node) => node.id === `external-${connection.externalServiceId}`);
       if (!externalNode) return [];
       return [{
-        id: connection.id,
+        // The API refuses a new edge whose id already exists as a dependency id, so the edge
+        // carries a key of its own and keeps the dependency id in `data.dependencyId`.
+        id: stableGraphUuid(`dependency:${connection.id}`),
         source: source.id,
         target: externalNode.id,
         type: "floatingSmooth",
@@ -259,7 +261,8 @@ export function mapDependencyGraph(data: DependencyMapResponse): { nodes: GraphN
     );
     if (!target) return [];
     return [{
-      id: connection.id,
+      // Same reason as the external kind above: the edge key is not the dependency id.
+      id: stableGraphUuid(`dependency:${connection.id}`),
       source: source.id,
       target: target.id,
       type: "floatingSmooth",
@@ -547,8 +550,18 @@ export function restoreTopologyState(
     const mergedNodes = [...nodes, ...externalNodes];
     const mergedIds = new Set(mergedNodes.map((node) => node.id));
     const keptEdgeIds = new Set(baseEdges.map((edge) => edge.id));
+    // Graphs saved before the edge got its own id still hold the dependency id as the edge id, so
+    // a saved edge can cover the same dependency as a live edge under a different id. Comparing
+    // the dependency id as well keeps that edge from being drawn twice; an edge without one is
+    // compared by id only.
+    const keptDependencyIds = new Set(
+      baseEdges
+        .map((edge) => (typeof edge.data?.dependencyId === "string" ? edge.data.dependencyId : null))
+        .filter((id): id is string => id !== null),
+    );
     const externalEdges = liveGraph.edges.filter(
       (edge) => !keptEdgeIds.has(edge.id) &&
+        !(typeof edge.data?.dependencyId === "string" && keptDependencyIds.has(edge.data.dependencyId)) &&
         (externalIds.has(edge.source) || externalIds.has(edge.target)) &&
         mergedIds.has(edge.source) && mergedIds.has(edge.target),
     );

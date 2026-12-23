@@ -51,8 +51,56 @@ describe("Phase 7 graph contract", () => {
       portMappingId: "mapping-1",
     }));
     expect(graph.edges[0]).toEqual(expect.objectContaining({
-      id: "dependency-1",
       target: "mapping-3",
+      data: expect.objectContaining({ dependencyId: "dependency-1" }),
+    }));
+  });
+
+  it("gives each dependency edge a stable UUID of its own instead of the dependency id", () => {
+    const graph = mapDependencyGraph(map);
+    const edge = graph.edges[0];
+    expect(edge.id, "the edge id must not be the dependency id").not.toBe("dependency-1");
+    expect(edge.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+    expect(edge.data).toEqual(expect.objectContaining({ dependencyId: "dependency-1" }));
+
+    // The same dependency maps to the same edge id on a second call.
+    expect(mapDependencyGraph(map).edges[0].id).toBe(edge.id);
+
+    // Two dependencies of both kinds get two ids, neither of them a dependency id.
+    const twoDependencies = {
+      ...map,
+      externalServices: [{
+        id: "stripe-1", name: "Stripe", kind: "payment", provider: "Stripe",
+        endpoint: "https://api.stripe.com", protocol: "HTTPS", port: 443,
+        environment: "Production", dependentApplicationCount: 1,
+      }],
+      connections: [
+        ...map.connections,
+        {
+          id: "dependency-2", sourceAppId: "app-1", targetAppId: null,
+          destinationPortMappingId: null, destinationServerId: null,
+          externalServiceId: "stripe-1", connectionType: "HTTPS", canEdit: true,
+        },
+      ],
+    };
+    const both = mapDependencyGraph(twoDependencies);
+    expect(both.edges).toHaveLength(2);
+    expect(both.edges[0].id).not.toBe(both.edges[1].id);
+    expect(both.edges.map((candidate) => candidate.data?.dependencyId)).toEqual(["dependency-1", "dependency-2"]);
+    expect(both.edges[0].id).not.toBe("dependency-1");
+    expect(both.edges[1].id).not.toBe("dependency-2");
+    expect(both.edges[1].id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
+  });
+
+  it("sends the dependency id as referenceId when a mapped graph is saved", () => {
+    const graph = mapDependencyGraph(map);
+    const state = toTopologyState(graph.nodes, graph.edges);
+    expect(state.edges).toHaveLength(1);
+    expect(state.edges[0]).toEqual(expect.objectContaining({
+      id: graph.edges[0].id,
+      sourceNodeId: "mapping-1",
+      targetNodeId: "mapping-3",
+      referenceId: "dependency-1",
     }));
   });
 
@@ -139,7 +187,7 @@ describe("Phase 7 graph contract", () => {
     const externalNode = graph.nodes.find((node) => node.id === "external-stripe-1");
     expect(externalNode?.type).toBe("externalServiceNode");
     expect((externalNode?.data as { service: { name: string } }).service.name).toBe("Stripe");
-    const edge = graph.edges.find((candidate) => candidate.id === "external-dependency");
+    const edge = graph.edges.find((candidate) => candidate.data?.dependencyId === "external-dependency");
     expect(edge?.target).toBe("external-stripe-1");
     expect(edge?.source).toBe("mapping-1");
   });
@@ -236,9 +284,9 @@ describe("Phase 7 graph contract", () => {
     }, live);
 
     expect(restored.nodes.map((node) => node.id)).toContain("external-svc-1");
-    expect(restored.edges.map((edge) => edge.id)).toContain("dep-1");
+    expect(restored.edges.map((edge) => edge.data?.dependencyId)).toContain("dep-1");
     expect(restored.nodes.filter((node) => node.id === "external-svc-1")).toHaveLength(1);
-    expect(restored.edges.filter((edge) => edge.id === "dep-1")).toHaveLength(1);
+    expect(restored.edges.filter((edge) => edge.data?.dependencyId === "dep-1")).toHaveLength(1);
   });
 
 
@@ -279,11 +327,11 @@ describe("Phase 7 graph contract", () => {
       edges: [],
     }, live);
 
-    const edgeIds = restored.edges.map((edge) => edge.id);
-    expect(edgeIds).toContain("internal-1");
-    expect(edgeIds).toContain("dep-1");
-    expect(edgeIds.filter((id) => id === "internal-1")).toHaveLength(1);
-    expect(edgeIds.filter((id) => id === "dep-1")).toHaveLength(1);
+    const dependencyIds = restored.edges.map((edge) => edge.data?.dependencyId);
+    expect(dependencyIds).toContain("internal-1");
+    expect(dependencyIds).toContain("dep-1");
+    expect(dependencyIds.filter((id) => id === "internal-1")).toHaveLength(1);
+    expect(dependencyIds.filter((id) => id === "dep-1")).toHaveLength(1);
   });
 
   it("does not duplicate an external node the saved state already names", () => {
@@ -346,5 +394,90 @@ describe("Phase 7 graph contract", () => {
     ], []);
 
     expect(batch.operations).toEqual([]);
+  });
+
+  // The live projection of a map with one internal dependency (dep-1: app-1 -> app-2) and one
+  // external dependency (dep-2: app-1 -> Stripe). The external node is live-only: the API types
+  // a node id as a Guid, so `external-svc-1` is never part of a saved state.
+  const liveWithExternalDependency = () => mapDependencyGraph({
+    servers: [{
+      id: "server-node-1", serverId: "server-1", hostname: "server-one", ipAddress: "10.0.0.1",
+      canEdit: true, labels: [], applications: [
+        { id: "mapping-1", appId: "app-1", serverId: "server-1", portMappingId: "mapping-1", name: "Billing", port: 443, protocol: "HTTPS", canEdit: true },
+        { id: "mapping-2", appId: "app-2", serverId: "server-1", portMappingId: "mapping-2", name: "Ledger", port: 8443, protocol: "HTTPS", canEdit: true },
+      ],
+    }],
+    externalServices: [{
+      id: "svc-1", name: "Stripe", kind: "SaaS", provider: "Stripe", endpoint: "https://api.stripe.com",
+      protocol: "HTTPS", port: 443, environment: "Production", dependentApplicationCount: 1,
+    }],
+    connections: [
+      {
+        id: "dep-1", sourceAppId: "app-1", targetAppId: "app-2", destinationPortMappingId: "mapping-2",
+        destinationServerId: "server-1", externalServiceId: null, connectionType: "Manual", canEdit: true,
+      },
+      {
+        id: "dep-2", sourceAppId: "app-1", targetAppId: null, destinationPortMappingId: null,
+        destinationServerId: null, externalServiceId: "svc-1", connectionType: "Manual", canEdit: true,
+      },
+    ],
+  } as never);
+
+  // A saved state where the dependency edge points at a canvas box the live projection does not
+  // name under that id: the external service node is never stored, so the merged live graph also
+  // offers the live edge of the same dependency. Both edges describe dep-2.
+  const savedExternalEdge = (edgeId: string) => ({
+    nodes: [
+      { id: "mapping-1", nodeType: "application", label: "Billing", x: 40, y: 50, width: null, height: null, parentNodeId: null, referenceId: "mapping-1" },
+      { id: "legacy-gateway", nodeType: "group", label: "Legacy gateway", x: 700, y: 50, width: null, height: null, parentNodeId: null, referenceId: null },
+    ],
+    edges: [{
+      id: edgeId, sourceNodeId: "mapping-1", targetNodeId: "legacy-gateway", sourceHandle: "", targetHandle: "",
+      edgeType: "floatingSmooth", label: "Manual", referenceId: "dep-2",
+    }],
+  });
+
+  it("restores a saved edge under the old dependency id without drawing the live edge again", () => {
+    const live = liveWithExternalDependency();
+
+    const restored = restoreTopologyState(savedExternalEdge("dep-2"), live);
+
+    expect(restored.edges).toHaveLength(1);
+    expect(restored.edges[0]).toEqual(expect.objectContaining({ id: "dep-2", target: "legacy-gateway" }));
+    expect(restored.edges[0].data).toEqual(expect.objectContaining({ dependencyId: "dep-2" }));
+  });
+
+  it("restores a saved edge under the new edge id without drawing the live edge again", () => {
+    const live = liveWithExternalDependency();
+    const liveEdge = live.edges.find((edge) => edge.data?.dependencyId === "dep-2");
+    expect(liveEdge).toBeTruthy();
+    // The mapped edge must no longer take the dependency id as its own id.
+    expect(liveEdge!.id).not.toBe("dep-2");
+
+    const restored = restoreTopologyState(savedExternalEdge(liveEdge!.id), live);
+
+    expect(restored.edges).toHaveLength(1);
+    expect(restored.edges[0].id).toBe(liveEdge!.id);
+    expect(restored.edges[0].data).toEqual(expect.objectContaining({ dependencyId: "dep-2" }));
+  });
+
+  it("restores a live external edge that no saved edge covers", () => {
+    const live = liveWithExternalDependency();
+
+    const restored = restoreTopologyState({
+      nodes: [
+        { id: "mapping-1", nodeType: "application", label: "Billing", x: 40, y: 50, width: null, height: null, parentNodeId: null, referenceId: "mapping-1" },
+        { id: "mapping-2", nodeType: "application", label: "Ledger", x: 40, y: 110, width: null, height: null, parentNodeId: null, referenceId: "mapping-2" },
+      ],
+      edges: [{
+        id: "saved-internal", sourceNodeId: "mapping-1", targetNodeId: "mapping-2", sourceHandle: "", targetHandle: "",
+        edgeType: "floatingSmooth", label: "Manual", referenceId: "dep-1",
+      }],
+    }, live);
+
+    expect(restored.edges.map((edge) => edge.id)).toContain("saved-internal");
+    const externalEdges = restored.edges.filter((edge) => edge.target === "external-svc-1");
+    expect(externalEdges).toHaveLength(1);
+    expect(externalEdges[0].data).toEqual(expect.objectContaining({ dependencyId: "dep-2" }));
   });
 });
