@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import axios from "axios";
@@ -97,7 +97,7 @@ interface RowEditorProps {
   onChange: (patch: Partial<UserDraft>) => void;
   onCancel: () => void;
   onSave: () => void;
-  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
+  onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => void;
 }
 
 /** A user row turned into username and email fields in place, with Save and Cancel in the row. */
@@ -166,6 +166,17 @@ interface CreateUserDialogProps {
 
 /** The Create user form in a dialog, with the same box, colours and footer as the Register dialog. */
 function CreateUserDialog({ draft, error, submitting, usernameRef, onChange, onClose, onSubmit }: CreateUserDialogProps) {
+  // Escape closes the dialog wherever the focus sits, including after a submit moved it to the page.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
       <div
@@ -174,13 +185,6 @@ function CreateUserDialog({ draft, error, submitting, usernameRef, onChange, onC
         aria-labelledby="create-user-title"
         className="flex w-full max-w-[32rem] flex-col rounded-xl border border-border bg-surface shadow-2xl"
         onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.preventDefault();
-            event.stopPropagation();
-            onClose();
-          }
-        }}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-border p-5">
           <h2 id="create-user-title" className="font-display text-xl font-bold text-foreground">Create user</h2>
