@@ -33,6 +33,9 @@ function DependencyManagerContent() {
     onReconnect,
     handleSync,
     handleSaveNetworkState,
+    handleRearrange,
+    onConnectStart,
+    onConnectEnd,
     isSyncing,
     exportGroupAuditMatrix,
     addGroupBox,
@@ -157,6 +160,9 @@ function DependencyManagerContent() {
             <FlowCanvas
               nodes={nodes} edges={edges} onNodesChange={onNodesChange}
               onEdgesChange={onEdgesChange} onConnect={onConnect}
+              onConnectStart={onConnectStart}
+              onConnectEnd={onConnectEnd}
+              onRearrange={handleRearrange}
               onReconnect={onReconnect}
               onDrop={onDrop} onDragOver={onDragOver}
               onSelectionChange={onSelectionChange} isLoading={isLoading}

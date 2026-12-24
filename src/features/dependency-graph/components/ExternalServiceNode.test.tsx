@@ -49,4 +49,12 @@ describe("ExternalServiceNode", () => {
     expect(screen.queryByText(/api\.stripe\.com/)).not.toBeInTheDocument();
     expect(screen.getByText("Stripe")).toBeInTheDocument();
   });
+
+  // FE-224: a drag may start at an external service so that connecting two of them reaches
+  // validateConnection and its refusal message; the node keeps the target handle it always had.
+  it("offers a source handle as well as the target handle so a drag can start here", () => {
+    const { container } = renderNode({ service });
+    expect(container.querySelector(".react-flow__handle.source")).not.toBeNull();
+    expect(container.querySelector(".react-flow__handle.target")).not.toBeNull();
+  });
 });

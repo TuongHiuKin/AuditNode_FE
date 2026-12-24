@@ -95,6 +95,7 @@ export function CreateDatacenterModal({ onClose, onSuccess }: { onClose: () => v
           <button
             type="button"
             onClick={onClose}
+            aria-label="Close"
             style={{
               background: "none",
               border: "none",

@@ -242,4 +242,25 @@ describe("GraphToolbar export", () => {
     await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith(EMPTY_GRAPH_TOAST));
     expect(toPng).not.toHaveBeenCalled();
   });
+
+  // FE-224: the graph toolbar carries a Rearrange button that hands the layout work to the canvas.
+  // The prop is optional today, so the component is read through a cast that names it.
+  it("offers a Rearrange button that asks the canvas to lay the graph out again", () => {
+    const onRearrange = vi.fn();
+    const RearrangeToolbar = GraphToolbar as unknown as (
+      props: { canEditStructure?: boolean; onRearrange?: () => void },
+    ) => null;
+    render(
+      <ReactFlowProvider>
+        <div style={{ width: 1200, height: 800 }}>
+          <ReactFlow nodes={ONE_NODE} edges={[]} />
+          <RearrangeToolbar canEditStructure={false} onRearrange={onRearrange} />
+        </div>
+      </ReactFlowProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /rearrange/i }));
+
+    expect(onRearrange).toHaveBeenCalledTimes(1);
+  });
 });

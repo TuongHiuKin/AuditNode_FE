@@ -162,10 +162,9 @@
   --radius-lg: var(--radius);
   --radius-xl: 18px;
 
-  /* ── Spacing ── */
-  --spacing-sm: 8px;
-  --spacing-md: 16px;
-  --spacing-lg: 32px;
+  /* ── Spacing ──
+     No `--spacing-sm/md/lg` token may come back: one made `max-w-sm/md/lg` compile to 8/16/32px
+     instead of the container scale (24rem, 28rem, 32rem). */
 }
 
 /* ---------------------------------------------------------------------------

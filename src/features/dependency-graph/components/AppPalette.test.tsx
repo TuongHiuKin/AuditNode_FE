@@ -151,4 +151,10 @@ describe("AppPalette section headings", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
+
+  it("gives its icon-only close button the accessible name Close", () => {
+    render(<AppPalette availableApps={[]} isLoading={false} onClose={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
 });

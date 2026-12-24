@@ -1,5 +1,5 @@
 import { Controls, useReactFlow } from "@xyflow/react";
-import { Camera, Plus, Briefcase } from "lucide-react";
+import { Camera, Plus, Briefcase, LayoutGrid } from "lucide-react";
 import { toPng } from "html-to-image";
 import { toast } from "sonner";
 import { Button } from "@/shared/ui/Button";
@@ -10,9 +10,11 @@ interface GraphToolbarProps {
   onAddGroup?: () => void;
   onAddBoundaryFrame?: () => void;
   canEditStructure?: boolean;
+  /** Present only where the graph may be laid out again; the read-only map gets no button. */
+  onRearrange?: () => void;
 }
 
-export function GraphToolbar({ onQuickAdd, onAddGroup, onAddBoundaryFrame, canEditStructure = false }: GraphToolbarProps) {
+export function GraphToolbar({ onQuickAdd, onAddGroup, onAddBoundaryFrame, canEditStructure = false, onRearrange }: GraphToolbarProps) {
   const { getNodes, getNodesBounds } = useReactFlow();
 
   const handleExport = () => {
@@ -85,10 +87,22 @@ export function GraphToolbar({ onQuickAdd, onAddGroup, onAddBoundaryFrame, canEd
           title={!canEditStructure ? "You cannot add graph nodes in this catalog view" : "Quick Add Infrastructure"}
           variant="ghost"
           size="icon"
-          className="rounded-none"
+          className={`${onRearrange ? "border-b border-border " : ""}rounded-none`}
         >
           <Plus size={18} />
         </Button>
+        {onRearrange && (
+          <Button
+            onClick={onRearrange}
+            title="Rearrange the graph"
+            aria-label="Rearrange"
+            variant="ghost"
+            size="icon"
+            className="rounded-none"
+          >
+            <LayoutGrid size={18} />
+          </Button>
+        )}
       </div>
 
       <Controls

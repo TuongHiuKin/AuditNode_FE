@@ -51,7 +51,7 @@ export function ShareLabelModal({ open, onOpenChange, labels }: { open: boolean;
     <section role="dialog" aria-modal="true" aria-labelledby="share-label-title" className="w-full max-w-2xl rounded-xl border border-border bg-panel p-5 shadow-2xl">
       <header className="mb-4 flex items-start justify-between">
         <div><h2 id="share-label-title" className="font-semibold text-foreground">Share a label</h2><p className="text-xs text-muted-foreground">Editors must be existing users. Public links are Viewer-only.</p></div>
-        <button aria-label="Close share dialog" className="rounded p-1 text-muted-foreground hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-primary" onClick={() => onOpenChange(false)}><X size={18} /></button>
+        <button aria-label="Close" className="rounded p-1 text-muted-foreground hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-primary" onClick={() => onOpenChange(false)}><X size={18} /></button>
       </header>
       <div className="grid gap-4">
         <label className="grid gap-1 text-xs text-muted-foreground">Label
