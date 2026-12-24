@@ -14,6 +14,7 @@ import {
 } from "@xyflow/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import apiClient, { type Schemas } from "@/shared/api/client";
+import { serializeCatalogParams } from "@/features/catalog/api/catalogApi";
 import { type AppNodeData, PaletteApp, type ServerNodeData, SelectedItem } from "@/features/dependency-graph/types";
 import { useAppPalette } from "@/features/dependency-graph/hooks/useAppPalette";
 import { toast } from "sonner";
@@ -565,7 +566,7 @@ export function useDependencyLogic() {
   const fetchAndMapGraph = useCallback(async (
     env: string,
     dc: string,
-    labels: string[] = [],
+    labelIds: string[] = [],
     signal?: AbortSignal,
   ) => {
     try {
@@ -575,15 +576,46 @@ export function useDependencyLogic() {
           params: {
             environment: env === "All" ? undefined : env,
             datacenterId: dc === "All" ? undefined : dc,
-            labels: labels.length > 0 ? labels : undefined,
+            labelIds: labelIds.length > 0 ? labelIds : undefined,
             ownerUserId: filters.ownerUserId || undefined,
           },
           signal,
+          paramsSerializer: serializeCatalogParams,
           catalogRequest: true,
           catalogView: view,
         }
       );
       const data = response.data;
+      const hasLabelFilter = labelIds.length > 0;
+      // The map answers servers with their label key/value; resolve the chosen ids to those pairs
+      // so the label layout groups the same labels the filter names. The chosen label may sit on a
+      // later page of the label list, so read pages until every id is found or there are no more.
+      const resolvedLabelPairs = new Set<string>();
+      if (hasLabelFilter) {
+        type LabelListPage = {
+          items?: Array<{ id: string; key: string; value: string }>;
+          nextCursor?: string | null;
+          hasNextPage?: boolean;
+        };
+        const remainingIds = new Set(labelIds);
+        let cursor: string | null = null;
+        do {
+          const labelsResponse: { data: LabelListPage } = await apiClient.get<LabelListPage>("/api/v1/labels", {
+            params: { view, limit: 100, cursor: cursor ?? undefined, ownerUserId: filters.ownerUserId || undefined },
+            signal,
+            catalogRequest: true,
+            catalogView: view,
+          });
+          const page: LabelListPage | undefined = labelsResponse.data;
+          for (const label of page?.items ?? []) {
+            if (remainingIds.has(label.id)) {
+              resolvedLabelPairs.add(`${label.key}=${label.value}`);
+              remainingIds.delete(label.id);
+            }
+          }
+          cursor = remainingIds.size > 0 && page?.hasNextPage ? page.nextCursor ?? null : null;
+        } while (cursor !== null && remainingIds.size > 0);
+      }
 
       const mappedNodes: Node[] = [];
       const mappedEdges: Edge[] = [];
@@ -591,7 +623,7 @@ export function useDependencyLogic() {
       let stateLoadError: string | null = null;
 
       // Restore canonical state only when inventory labels are not filtering the graph.
-      if (!labels || labels.length === 0) {
+      if (!hasLabelFilter) {
         try {
           const framesResponse = await apiClient.get<TopologyState>("/api/v1/topology/state", { signal, params: { ownerUserId: filters.ownerUserId || undefined }, catalogRequest: true, catalogView: view });
           const candidateState = framesResponse.data;
@@ -621,19 +653,16 @@ export function useDependencyLogic() {
       }
 
       const rawData = data as any;
-      if ((!labels || labels.length === 0) && rawData.nodes && Array.isArray(rawData.nodes)) {
+      if (!hasLabelFilter && rawData.nodes && Array.isArray(rawData.nodes)) {
         rawData.nodes.forEach((n: any) => mappedNodes.push(n));
         rawData.edges?.forEach((e: any) => mappedEdges.push(e));
-      } else if (labels && labels.length > 0) {
+      } else if (hasLabelFilter) {
         // ── 3-Tier Nesting Algorithm (Khi có filter theo Label) ──
         const labelGroups = new Map<string, { labelName: string; frameId: string; servers: any[] }>();
 
         data.servers?.forEach((srv: any) => {
           const matchLabel = (srv.labels || []).find((l: any) =>
-            labels.includes(l.key) ||
-            labels.includes(l.value) ||
-            labels.includes(`${l.key}:${l.value}`) ||
-            labels.includes(`${l.key}=${l.value}`)
+            resolvedLabelPairs.has(`${l.key}=${l.value}`)
           );
           if (matchLabel) {
             const groupKey = `${matchLabel.key}=${matchLabel.value}`;

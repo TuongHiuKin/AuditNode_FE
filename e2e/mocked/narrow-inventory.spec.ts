@@ -294,10 +294,6 @@ function headerControls(page: Page, options: { shared: boolean }): NamedLocator[
     });
   }
   controls.push(
-    {
-      name: "label filter",
-      locator: header.locator('label:has(select[aria-label="Catalog label filter"])'),
-    },
     { name: "Share label", locator: header.getByRole("button", { name: "Share label" }) },
     { name: "My catalog", locator: header.getByRole("button", { name: "My catalog" }) },
     { name: "Shared with me", locator: header.getByRole("button", { name: "Shared with me" }) },

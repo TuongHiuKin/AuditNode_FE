@@ -48,7 +48,7 @@ test.describe('Dependency Graph - Label Grouping & 3-Tier Nesting', () => {
       }
       
       const url = route.request().url();
-      const hasLabelsFilter = url.includes('labels');
+      const hasLabelsFilter = url.includes('labels') || url.includes('labelIds');
       
       if (hasLabelsFilter) {
         await route.fulfill({
@@ -143,13 +143,13 @@ test.describe('Dependency Graph - Label Grouping & 3-Tier Nesting', () => {
     await labelsDropdown.click();
 
     // 5. Select the deterministic shared-scope label.
-    const sharedLabelOption = page.getByRole('button', { name: 'scope shared', exact: true });
+    const sharedLabelOption = page.getByRole('button', { name: /scope\s*:?\s*shared/i });
     await expect(sharedLabelOption).toBeVisible({ timeout: 10000 });
     const filteredTopologyResponse = page.waitForResponse(response => {
       const url = new URL(response.url());
       return response.request().method() === 'GET'
         && url.pathname === '/api/v1/topology/map'
-        && [...url.searchParams.keys()].some(key => key.startsWith('labels'));
+        && [...url.searchParams.keys()].some(key => key.startsWith('labels') || key.startsWith('labelIds'));
     });
     await sharedLabelOption.click();
     await filteredTopologyResponse;

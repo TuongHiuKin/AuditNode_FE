@@ -9,6 +9,7 @@ import { Dropdown } from "@/shared/ui/Dropdown";
 import { useServers } from "@/hooks/queries/useServers";
 import { useDatacenters } from "@/hooks/queries/useDatacenters";
 import { useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
+import { getErrorMessage } from "@/shared/utils/errorUtils";
 import { LabelBadge, LabelData } from "@/features/inventory/components/LabelBadge";
 import { LabelFilterDropdown } from "@/features/catalog/components/LabelFilterDropdown";
 import { ENV_OPTIONS } from "@/shared/catalog/environments";
@@ -75,12 +76,12 @@ export function ServerTable({
   // is excluding them".
   const [envFilter, setEnvFilter] = useState("All");
   const [datacenterFilter, setDatacenterFilter] = useState("ALL");
-  const [selectedLabelKeys, setSelectedLabelKeys] = useState<string[]>([]);
   const navigate = useNavigate();
-  const { view } = useCatalogAccess();
+  const { view, filters, setFilters } = useCatalogAccess();
+  const labelIds = filters.labelIds ?? [];
   const canManageSystem = view === "mine";
 
-  const { data: servers = [], isLoading, isError: isLoadError, hasNextPage, fetchNextPage, isFetchingNextPage } = useServers();
+  const { data: servers = [], isLoading, isError: isLoadError, error: serversError, hasNextPage, fetchNextPage, isFetchingNextPage } = useServers();
   const { data: datacenters = [] } = useDatacenters();
   
   const LAST_DC_KEY = "auditnode_last_datacenter";
@@ -124,12 +125,9 @@ export function ServerTable({
         (datacenterFilter === "00000000-0000-0000-0000-000000000000" && (!s.datacenterId || s.datacenterId === "00000000-0000-0000-0000-000000000000")) ||
         s.datacenterId === datacenterFilter;
 
-      const matchesLabels = selectedLabelKeys.length === 0 || 
-        selectedLabelKeys.some(val => s.labels?.some(l => l.value === val));
-
-      return matchesEnv && matchesDatacenter && matchesSearch && matchesLabels;
+      return matchesEnv && matchesDatacenter && matchesSearch;
     });
-  }, [servers, searchQuery, envFilter, datacenterFilter, filterId, selectedLabelKeys]);
+  }, [servers, searchQuery, envFilter, datacenterFilter, filterId]);
 
   const allIdsOnPage = useMemo(() => filteredServers.map(s => s.id!).filter(Boolean), [filteredServers]);
   const isAllSelected = allIdsOnPage.length > 0 && allIdsOnPage.every(id => selectedIds.includes(id));
@@ -184,8 +182,8 @@ export function ServerTable({
 
           <div className="w-full md:w-auto">
             <LabelFilterDropdown
-              selectedKeys={selectedLabelKeys}
-              onChange={setSelectedLabelKeys}
+              selectedKeys={labelIds}
+              onChange={(labelIds) => setFilters({ labelIds })}
             />
           </div>
         </>
@@ -266,10 +264,17 @@ export function ServerTable({
                         people debugging the wrong thing.
                       */}
                       {isLoadError
-                        ? "Could not load servers. The server may be unreachable."
-                        : servers.length > 0
-                          ? "No servers match the current filters."
-                          : "No servers recorded yet."}
+                        ? <span className="inline-flex items-center gap-2">
+                            {`Could not load servers: ${getErrorMessage(serversError, "The server may be unreachable.")}`}
+                            {labelIds.length > 0 && <button type="button" onClick={() => setFilters({ labelIds: [] })} className="text-primary-strong underline underline-offset-2">Clear labels</button>}
+                          </span>
+                        : labelIds.length > 0 && servers.length === 0
+                          ? <span className="inline-flex items-center gap-2">No servers match these labels.
+                              <button type="button" onClick={() => setFilters({ labelIds: [] })} className="text-primary-strong underline underline-offset-2">Clear labels</button>
+                            </span>
+                          : servers.length > 0
+                            ? (hasNextPage ? "No servers match the current filters. More rows can be loaded." : "No servers match the current filters.")
+                            : "No servers recorded yet."}
                     </td>
                   </tr>
                 ) : (
