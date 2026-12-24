@@ -6,6 +6,11 @@ import { summarizeServerStatus, type ServerStatus, type ServerStatusSummary } fr
 import { useProbeStatusView } from "@/features/dependency-graph/status/useProbeStatusView";
 import type { ProbeStatus } from "@/shared/api/probeStatusTypes";
 import { TopologyAppCard } from "@/features/dependency-graph/components/TopologyAppCard";
+import {
+  COLLAPSED_SERVER_HEIGHT,
+  COLLAPSED_SERVER_WIDTH,
+  serverNodeBox,
+} from "@/features/dependency-graph/utils/topologyNodeSize";
 
 
 const SERVER_DOT_COLOR: Record<ServerStatus, string> = {
@@ -42,12 +47,10 @@ export function TopologyServerNode({ id, data }: NodeProps<TopologyServerNodeDat
 
   const toggleExpand = (e: React.MouseEvent) => {
     e.stopPropagation();
+    // A server without applications has no application area to open.
+    if (appCount === 0) return;
     const newExpanded = !data.isExpanded;
-
-    // Calculate expanded size based on number of apps (2-column grid)
-    const rows = Math.ceil(appCount / 2);
-    const expandedHeight = Math.max(200, 100 + rows * 72 + 16); // header + rows + padding
-    const expandedWidth = 400;
+    const box = serverNodeBox(appCount, newExpanded);
 
     setNodes((nodes) =>
       nodes.map((node) => {
@@ -57,8 +60,8 @@ export function TopologyServerNode({ id, data }: NodeProps<TopologyServerNodeDat
             data: {
               ...node.data,
               isExpanded: newExpanded,
-              width: newExpanded ? expandedWidth : 280,
-              height: newExpanded ? expandedHeight : 80,
+              width: box.width,
+              height: box.height,
             },
           };
         }
@@ -133,7 +136,7 @@ export function TopologyServerNode({ id, data }: NodeProps<TopologyServerNodeDat
     return (
       <div
         className={`bg-surface border ${borderClass} ${glowClass} ${ghostStyle} ${ghostOpacity} ${duplicateStyle} rounded-xl px-4 py-3 flex items-center gap-3 shadow-lg transition-all duration-300 hover:scale-[1.02] group relative cursor-pointer`}
-        style={{ width: 280, height: 80 }}
+        style={{ width: COLLAPSED_SERVER_WIDTH, height: COLLAPSED_SERVER_HEIGHT }}
         onClick={toggleExpand}
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
@@ -217,9 +220,9 @@ export function TopologyServerNode({ id, data }: NodeProps<TopologyServerNodeDat
         </div>
       </div>
 
-      {/* Apps Grid */}
+      {/* Apps Grid: only a server that holds applications gets this area */}
       <div className="flex-1 p-3 overflow-hidden">
-        {apps.length > 0 ? (
+        {apps.length > 0 && (
           <div className="grid grid-cols-2 gap-2">
             {apps.map((app: any) => (
               <TopologyAppCard
@@ -228,10 +231,6 @@ export function TopologyServerNode({ id, data }: NodeProps<TopologyServerNodeDat
                 onDoubleClick={handleAppDoubleClick}
               />
             ))}
-          </div>
-        ) : (
-          <div className="flex items-center justify-center h-full text-muted-foreground/60 text-[11px] font-label italic">
-            No applications registered
           </div>
         )}
       </div>

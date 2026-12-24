@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { RegisterModal } from "@/features/inventory/components/RegisterModal";
 import apiClient from "@/shared/api/client";
@@ -24,6 +24,7 @@ describe("RegisterModal", () => {
   const mockOnClose = vi.fn();
   const mockServers = [
     { id: "1", hostname: "server-1", ipAddress: "10.0.0.1" },
+    { id: "2", hostname: "server-2", ipAddress: "10.0.0.2" },
   ];
   const mockDatacenters = [
     { id: "dc-1", name: "HCMC - Region 1", location: "Ho Chi Minh City" }
@@ -52,6 +53,9 @@ describe("RegisterModal", () => {
       </QueryClientProvider>
     );
   };
+
+  const serverCombobox = () => screen.getByRole("combobox", { name: /Select Server/i });
+  const serverOptions = () => within(screen.getByRole("listbox")).getAllByRole("option");
 
   it("renders in infra mode by default", () => {
     renderWithProvider(<RegisterModal onClose={mockOnClose} />);
@@ -108,13 +112,12 @@ describe("RegisterModal", () => {
   it("successfully submits application data", async () => {
     vi.mocked(apiClient.post).mockResolvedValue({ data: {} });
     renderWithProvider(<RegisterModal onClose={mockOnClose} defaultMode="app" />);
-    
-    // Wait for servers to load and check display format
-    await waitFor(() => {
-      expect(screen.getByText(/server-1 \(10.0.0.1\)/i)).toBeDefined();
-    });
 
-    fireEvent.change(screen.getByLabelText(/Select Server/i), { target: { value: "1" } });
+    const serverField = serverCombobox();
+    fireEvent.change(serverField, { target: { value: "server-1" } });
+    fireEvent.click(await screen.findByRole("option", { name: /server-1/ }));
+    expect((serverField as HTMLInputElement).value).toBe("server-1");
+
     fireEvent.change(screen.getByPlaceholderText("e.g. FinOps Team"), { target: { value: "Team-A" } });
     fireEvent.change(screen.getByPlaceholderText("PAY-01"), { target: { value: "APP-01" } });
     fireEvent.change(screen.getByPlaceholderText("e.g. Payment Gateway"), { target: { value: "Test App" } });
@@ -140,6 +143,85 @@ describe("RegisterModal", () => {
       expect(payload).not.toHaveProperty("serverId");
     });
     expect(mockOnClose).toHaveBeenCalled();
+  });
+
+  it("filters the server list by hostname and by IP address", async () => {
+    renderWithProvider(<RegisterModal onClose={mockOnClose} defaultMode="app" />);
+    const serverField = serverCombobox();
+
+    fireEvent.change(serverField, { target: { value: "10.0.0.2" } });
+    await waitFor(() => {
+      expect(serverOptions()).toHaveLength(1);
+    });
+    expect(serverOptions()[0]).toHaveTextContent(/server-2/);
+
+    fireEvent.change(serverField, { target: { value: "server-1" } });
+    await waitFor(() => {
+      expect(serverOptions()).toHaveLength(1);
+    });
+    expect(serverOptions()[0]).toHaveTextContent(/server-1/);
+  });
+
+  it("chooses the deployment server by its IP address with the keyboard", async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ data: {} });
+    renderWithProvider(<RegisterModal onClose={mockOnClose} defaultMode="app" />);
+    const serverField = serverCombobox();
+
+    fireEvent.change(serverField, { target: { value: "10.0.0.1" } });
+    await screen.findByRole("option", { name: /server-1/ });
+    fireEvent.keyDown(serverField, { key: "ArrowDown" });
+    fireEvent.keyDown(serverField, { key: "Enter" });
+    expect((serverField as HTMLInputElement).value).toBe("server-1");
+
+    fireEvent.change(screen.getByPlaceholderText("e.g. FinOps Team"), { target: { value: "Team-A" } });
+    fireEvent.change(screen.getByPlaceholderText("PAY-01"), { target: { value: "APP-03" } });
+    fireEvent.change(screen.getByPlaceholderText("e.g. Payment Gateway"), { target: { value: "By IP App" } });
+    fireEvent.click(screen.getByText("Deploy App"));
+
+    await waitFor(() => {
+      expect(apiClient.post).toHaveBeenCalledWith("/api/v1/applications", expect.objectContaining({
+        deployment: expect.objectContaining({ serverId: "1" }),
+      }));
+    });
+  });
+
+  it("rejects typed server text that matches no server and sends nothing", async () => {
+    renderWithProvider(<RegisterModal onClose={mockOnClose} defaultMode="app" />);
+
+    fireEvent.change(screen.getByPlaceholderText("e.g. FinOps Team"), { target: { value: "Team-A" } });
+    fireEvent.change(screen.getByPlaceholderText("PAY-01"), { target: { value: "APP-04" } });
+    fireEvent.change(screen.getByPlaceholderText("e.g. Payment Gateway"), { target: { value: "Ghost Server App" } });
+    const serverField = serverCombobox();
+    fireEvent.change(serverField, { target: { value: "ghost-host" } });
+    fireEvent.click(screen.getByText("Deploy App"));
+
+    const fieldError = await screen.findByRole("alert");
+    expect(fieldError.textContent).toMatch(/server/i);
+    expect(serverField).toHaveAttribute("aria-invalid", "true");
+    expect(apiClient.post).not.toHaveBeenCalled();
+  });
+
+  it("clearing the server field drops the chosen server from the payload", async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ data: {} });
+    renderWithProvider(<RegisterModal onClose={mockOnClose} defaultMode="app" />);
+    const serverField = serverCombobox();
+
+    fireEvent.change(serverField, { target: { value: "server-1" } });
+    fireEvent.click(await screen.findByRole("option", { name: /server-1/ }));
+    expect((serverField as HTMLInputElement).value).toBe("server-1");
+    fireEvent.change(serverField, { target: { value: "" } });
+    expect((serverField as HTMLInputElement).value).toBe("");
+
+    fireEvent.change(screen.getByPlaceholderText("e.g. FinOps Team"), { target: { value: "Team-A" } });
+    fireEvent.change(screen.getByPlaceholderText("PAY-01"), { target: { value: "APP-05" } });
+    fireEvent.change(screen.getByPlaceholderText("e.g. Payment Gateway"), { target: { value: "Cleared Server App" } });
+    fireEvent.click(screen.getByText("Deploy App"));
+
+    await waitFor(() => {
+      expect(apiClient.post).toHaveBeenCalled();
+    });
+    const payload = vi.mocked(apiClient.post).mock.calls[0][1] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty("deployment");
   });
 
   it("creates application metadata without inventing a deployment", async () => {
