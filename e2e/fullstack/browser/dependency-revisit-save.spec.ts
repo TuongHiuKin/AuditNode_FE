@@ -212,7 +212,9 @@ async function closePalette(page: Page): Promise<void> {
   const item = page.locator('[draggable="true"]').first();
   const current = await item.boundingBox();
   if (!current || current.x < 0) return;
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  // The details panel is a second drawer with a close button of its own; search the palette's.
+  const palette = page.getByRole("group", { name: "Palette items" }).locator("..");
+  await palette.getByRole("button", { name: "Close", exact: true }).click();
   await expect.poll(async () => (await item.boundingBox())?.x ?? 0, { timeout: 10_000, message: "the App Palette drawer closed" })
     .toBeLessThan(0);
 }
