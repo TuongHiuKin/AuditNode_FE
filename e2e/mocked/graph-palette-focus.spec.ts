@@ -157,7 +157,7 @@ test.describe("Closed App Palette", () => {
     await openDependencyCanvas(page, DESKTOP);
 
     await expect(page.getByRole("group", { name: "Palette items" })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Close Palette" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Close" })).toHaveCount(0);
     await expect(page.locator('[aria-hidden="true"]').filter({ hasText: "App Palette" })).toHaveCount(1);
     await expect(page.locator("[inert]").filter({ hasText: "App Palette" })).toHaveCount(1);
 
@@ -191,7 +191,7 @@ test.describe("Closed App Palette", () => {
     await toggle.click();
     await expect(page.getByRole("group", { name: "Palette items" })).toBeVisible();
 
-    const closeButton = page.getByRole("button", { name: "Close Palette" });
+    const closeButton = page.getByRole("button", { name: "Close" });
     await closeButton.focus();
     await page.keyboard.press("Enter");
 
@@ -239,7 +239,7 @@ test.describe("Open App Palette at tablet and phone width", () => {
       }
       expect(findings, `problems with the open palette at ${viewport.width}x${viewport.height}`).toEqual([]);
 
-      const closeButton = page.getByRole("button", { name: "Close Palette" });
+      const closeButton = page.getByRole("button", { name: "Close" });
       await expect(closeButton).toBeVisible();
       await closeButton.click();
       await expect(list).toHaveCount(0);
@@ -393,7 +393,7 @@ test.describe("App Palette movement leaves the canvas viewport alone", () => {
       "the open palette pushes the canvas aside by its own width",
     ).toBeLessThanOrEqual(1);
 
-    await page.getByRole("button", { name: "Close Palette" }).click();
+    await page.getByRole("button", { name: "Close" }).click();
     await expect(page.getByRole("group", { name: "Palette items" })).toHaveCount(0);
     await page.waitForTimeout(400);
     const closed = await readViewport();

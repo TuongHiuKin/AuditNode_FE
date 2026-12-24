@@ -317,7 +317,7 @@ test.describe("Page header controls at phone width", () => {
     await header.getByRole("button", { name: "Share label" }).click();
     const dialog = page.getByRole("dialog", { name: "Share a label" });
     await expect(dialog).toBeVisible();
-    await page.getByRole("button", { name: "Close share dialog" }).click();
+    await page.getByRole("button", { name: "Close" }).click();
     await expect(dialog).toBeHidden();
 
     await header.getByRole("button", { name: "Shared with me" }).click();

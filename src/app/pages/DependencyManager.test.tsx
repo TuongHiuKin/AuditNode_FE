@@ -137,8 +137,8 @@ describe("DependencyManager Integration", () => {
       expect(drawer?.className).toContain("translate-x-0");
     });
 
-    // Find and click the close button inside AppPalette using its aria-label
-    const closeButton = screen.getByLabelText("Close Palette");
+    // Find and click the close button inside AppPalette by its accessible name
+    const closeButton = screen.getByRole("button", { name: "Close" });
     fireEvent.click(closeButton);
 
     // Palette should be translated out
