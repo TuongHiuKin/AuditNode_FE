@@ -309,6 +309,8 @@ test.describe("Dependency manager: revisit, draw, drop, connect, save", () => {
 
     await zoomOutCanvas(page);
     await drawGroupBox(page);
+    // The open palette pushes the canvas aside, so read the box position after it is open.
+    await openPalette(page);
     await dropApp(page, data.boxed, await groupBoxCentre(page));
     await closePalette(page);
     await expectInsideGroupBox(page, data.boxed.name);
@@ -351,6 +353,8 @@ test.describe("Dependency manager: revisit, draw, drop, connect, save", () => {
 
     await zoomOutCanvas(page);
     await drawGroupBox(page);
+    // The open palette pushes the canvas aside, so read the box position after it is open.
+    await openPalette(page);
     await dropApp(page, data.boxed, await groupBoxCentre(page));
     await closePalette(page);
 
