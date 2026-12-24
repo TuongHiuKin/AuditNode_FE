@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
+import { mockedServerSettings } from './e2e/mockedServerPort.ts';
 
 /**
  * The slot a task folder runs on, as `hermes/tools/slots.mjs take` writes it. Reading it here is
@@ -29,7 +30,9 @@ function readSlot(): Slot | null {
   }
 }
 
-const slot = readSlot();
+// A slot file belongs to a stack run. The unit contract for the mocked dev server evaluates this
+// config from a plain checkout, where a slot held by another run must not change its answer.
+const slot = process.env.E2E_IGNORE_SLOT === '1' ? null : readSlot();
 if (slot) {
   // The stack's actor credentials live in the env file the slot wrote outside the repositories.
   // They are read here, not exported by the operator, so `npx playwright test` alone is enough.
@@ -50,9 +53,14 @@ if (slot) {
   if (slot.frontendImageUrl) process.env.E2E_FRONTEND_IMAGE_URL ??= slot.frontendImageUrl;
 }
 
+// The mocked project serves the working tree it runs from: a task folder gets a dev server port
+// of its own and never reuses a server that is already listening. A slot file, an external
+// stack or E2E_FRONTEND_URL keep pointing the run where they did before.
+const worktreePath = fileURLToPath(new URL('.', import.meta.url));
+const mocked = mockedServerSettings(worktreePath, process.env);
 const baseURL = process.env.E2E_FRONTEND_URL
   ?? slot?.frontendUrl
-  ?? (process.env.E2E_EXTERNAL_STACK === '1' ? 'http://localhost:15173' : 'http://localhost:5173');
+  ?? mocked.baseURL;
 const stagingBaseURL = process.env.E2E_STAGING_FRONTEND_URL ?? baseURL;
 const productionBaseURL = process.env.E2E_PRODUCTION_FRONTEND_URL ?? baseURL;
 const desktopChrome = { ...devices['Desktop Chrome'] };
@@ -158,10 +166,10 @@ export default defineConfig({
   ],
 
   /* Run your local dev server before starting the tests */
-  webServer: remoteTarget ? undefined : {
-    command: 'npm run dev',
+  webServer: remoteTarget || !mocked.webServerCommand ? undefined : {
+    command: mocked.webServerCommand,
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: mocked.reuseExistingServer,
     timeout: 120 * 1000,
   },
 });

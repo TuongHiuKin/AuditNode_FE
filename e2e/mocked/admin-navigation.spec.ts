@@ -55,8 +55,8 @@ async function mockApi(page: Page, role: Role) {
       },
     }),
   );
-  // hasNextPage puts "Load more filters" in the header and canManageGrants puts "Share label"
-  // there, so the work-page control check shows more than an empty header.
+  // canManageGrants puts "Share label" in the header, so the work-page control check shows more
+  // than an empty header; hasNextPage keeps a second page of labels available.
   await page.route(/\/api\/v1\/labels(?:\?|$)/, (route) =>
     route.fulfill({ json: { items: [sharedLabel], nextCursor: "next", hasNextPage: true } }),
   );
@@ -354,9 +354,8 @@ test.describe("Page header controls", () => {
 
     await page.goto("/inventory/servers");
     await expect(page).toHaveURL(/\/inventory\/servers$/, { timeout: 15_000 });
-    await expect(page.getByLabel("Catalog label filter")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole("button", { name: "Load more filters" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Share label" })).toBeVisible();
+    await expect(page.getByLabel("Catalog label filter")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Share label" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("button", { name: "My catalog" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Shared with me" })).toBeVisible();
 

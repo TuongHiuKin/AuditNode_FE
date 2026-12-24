@@ -85,7 +85,6 @@ function TopologyContent() {
             setSelectedDatacenter={setSelectedDatacenter}
             selectedLabels={selectedLabels}
             setSelectedLabels={setSelectedLabels}
-            showLabelPicker={false}
             query={appSearchQuery}
             onQueryChange={setAppSearchQuery}
             onSelectResult={handleSelectResult}

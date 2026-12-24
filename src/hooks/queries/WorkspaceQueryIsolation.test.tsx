@@ -19,6 +19,9 @@ describe("catalog query isolation", () => {
     });
   });
 
+  const catalogQueries = (queryClient: QueryClient, view: CatalogView) =>
+    queryClient.getQueryCache().findAll({ queryKey: ["catalog", "anonymous", "servers", view] });
+
   it("loads Mine through the global catalog contract", async () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     renderHook(() => useServers(), { wrapper: wrapper(queryClient, "mine") });
@@ -28,9 +31,7 @@ describe("catalog query isolation", () => {
       params: expect.objectContaining({ view: "mine" }),
       catalogRequest: true,
     }));
-    expect(queryClient.getQueryCache().find({
-      queryKey: ["catalog", "anonymous", "servers", "mine", "all-owners", "all-label-keys", "all-label-values"],
-    })).toBeDefined();
+    expect(catalogQueries(queryClient, "mine").length).toBeGreaterThan(0);
   });
 
   it("keeps Shared in a separate cache key", async () => {
@@ -38,12 +39,8 @@ describe("catalog query isolation", () => {
     renderHook(() => useServers(), { wrapper: wrapper(queryClient, "shared") });
 
     await waitFor(() => expect(apiClient.get).toHaveBeenCalled());
-    expect(queryClient.getQueryCache().find({
-      queryKey: ["catalog", "anonymous", "servers", "shared", "all-owners", "all-label-keys", "all-label-values"],
-    })).toBeDefined();
-    expect(queryClient.getQueryCache().find({
-      queryKey: ["catalog", "anonymous", "servers", "mine", "all-owners", "all-label-keys", "all-label-values"],
-    })).toBeUndefined();
+    expect(catalogQueries(queryClient, "shared").length).toBeGreaterThan(0);
+    expect(catalogQueries(queryClient, "mine")).toHaveLength(0);
   });
 });
 

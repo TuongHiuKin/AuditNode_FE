@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,7 +17,18 @@ const manageableLabel = {
   value: "shared",
   ownerUserId: "mock-owner",
   kind: "business",
-  capabilities: { canManageGrants: true },
+  isProtected: false,
+  effectivePermission: "owner",
+  sharedLabelIds: [],
+  capabilities: {
+    canRead: true,
+    canEditProperties: true,
+    canCreate: true,
+    canDelete: true,
+    canChangeLabels: true,
+    canChangeOwner: false,
+    canManageGrants: true,
+  },
 };
 
 function renderTopbar(path: string) {
@@ -40,10 +51,11 @@ const labelRequests = () =>
 
 const expectCatalogControls = async () => {
   const header = await screen.findByRole("banner");
-  expect(screen.getByLabelText("Catalog label filter")).toBeInTheDocument();
-  expect(await screen.findByRole("button", { name: "Load more filters" })).toBeInTheDocument();
+  // The label select is gone from the header; the one label filter lives above the table.
+  expect(screen.queryByLabelText("Catalog label filter")).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: /all labels/i })).not.toBeInTheDocument();
   expect(screen.getByLabelText("Shared catalog owner")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Share label" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "Share label" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "My catalog" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Shared with me" })).toBeInTheDocument();
   expect(header).toContainElement(screen.getByRole("button", { name: "Share label" }));
@@ -63,6 +75,22 @@ describe("Topbar on a work page", () => {
     await expectCatalogControls();
     expect(labelRequests()).toHaveLength(1);
   });
+
+  it("opens the share dialog from the Share label button", async () => {
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+      if (url === "/api/v1/labels") {
+        return { data: { items: [manageableLabel], nextCursor: null, hasNextPage: false } };
+      }
+      return { data: [] };
+    });
+
+    renderTopbar("/inventory/servers");
+    fireEvent.click(await screen.findByRole("button", { name: "Share label" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("heading", { name: "Share a label" })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Label to share")).toBeInTheDocument();
+  });
 });
 
 describe("Topbar on an administration page", () => {
@@ -80,7 +108,6 @@ describe("Topbar on an administration page", () => {
     await waitFor(() => expect(apiClient.get).not.toHaveBeenCalledWith("/api/v1/labels", expect.anything()));
 
     expect(screen.queryByLabelText("Catalog label filter")).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Load more filters" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("Shared catalog owner")).not.toBeInTheDocument();
     expect(screen.queryByText("Shared by")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Share label" })).not.toBeInTheDocument();

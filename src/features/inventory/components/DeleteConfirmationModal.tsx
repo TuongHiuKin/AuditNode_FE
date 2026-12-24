@@ -165,6 +165,7 @@ export function DeleteConfirmationModal({
           </div>
           <button
             onClick={onClose}
+            aria-label="Close"
             className="text-muted-foreground hover:text-foreground hover:bg-surface-hover p-1.5 rounded-lg transition-colors"
           >
             <X size={18} />
