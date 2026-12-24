@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 
 /**
  * At 390x844 the page header must keep every control in its own place: the menu button, the
- * breadcrumb, the label filter, "Share label", "My catalog / Shared with me" and, in the shared
+ * breadcrumb, "Share label", "My catalog / Shared with me" and, in the shared
  * view, "Shared by". No two of those boxes may intersect each other, none may be cut off at the
  * viewport edge, and the document must not scroll sideways. At 1440x900 the header stays one
  * single row, 64 px high.
@@ -195,10 +195,6 @@ function headerControls(page: Page, options: { mobile: boolean; shared: boolean 
     });
   }
   controls.push(
-    {
-      name: "label filter",
-      locator: header.locator('label:has(select[aria-label="Catalog label filter"])'),
-    },
     { name: "Share label", locator: header.getByRole("button", { name: "Share label" }) },
     { name: "My catalog", locator: header.getByRole("button", { name: "My catalog" }) },
     { name: "Shared with me", locator: header.getByRole("button", { name: "Shared with me" }) },

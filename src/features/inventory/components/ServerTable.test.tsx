@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ServerTable } from "@/features/inventory/components/ServerTable";
 import apiClient from "@/shared/api/client";
+import { CatalogAccessProvider } from "@/shared/catalog/CatalogAccessContext";
 
 // Mock the useNavigate hook
 const mockNavigate = vi.fn();
@@ -283,9 +284,25 @@ describe("ServerTable datacenter filter, label filter and row text", () => {
     expect(screen.queryByText("saigon-web-01")).toBeNull();
   });
 
-  it("keeps only the rows carrying the label picked in the label filter", async () => {
+  it("asks the API for the rows carrying the label picked in the label filter", async () => {
     mockCatalogApi();
-    renderTable(mountToolbar());
+    const queryClient = createTestQueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <CatalogAccessProvider principalId="user-1">
+            <ServerTable
+              onEditClick={vi.fn()}
+              onMigrateClick={vi.fn()}
+              onDeleteClick={vi.fn()}
+              onSelectResult={vi.fn()}
+              onClearFilter={vi.fn()}
+              toolbarEl={mountToolbar()}
+            />
+          </CatalogAccessProvider>
+        </MemoryRouter>
+      </QueryClientProvider>
+    );
 
     await waitFor(() => {
       expect(screen.getByText("hanoi-web-01")).toBeDefined();
@@ -302,11 +319,12 @@ describe("ServerTable datacenter filter, label filter and row text", () => {
     });
     fireEvent.click(edgeOption!);
 
-    await waitFor(() => {
-      expect(screen.queryByText("saigon-web-01")).toBeNull();
-    });
-    expect(screen.getByText("hanoi-web-01")).toBeDefined();
-    expect(screen.queryByText("floating-db-01")).toBeNull();
+    const serverCalls = () => vi.mocked(apiClient.get).mock.calls.filter(([url]) => url === "/api/v1/servers");
+    await waitFor(() => expect(serverCalls().length).toBeGreaterThan(1));
+    const calls = serverCalls();
+    expect(calls[calls.length - 1][1]).toEqual(expect.objectContaining({
+      params: expect.objectContaining({ labelIds: ["lbl-edge"] }),
+    }));
   });
 
   it("shows the environment under the hostname when the server has no provider", async () => {
