@@ -14,7 +14,10 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className = "", variant = "primary", size = "default", children, ...props }, ref) => {
-    const baseStyles = "inline-flex items-center justify-center gap-2 font-bold rounded-lg transition-all focus:outline-none disabled:opacity-70 disabled:cursor-not-allowed group";
+    // A disabled button keeps its label readable (at least 4.5:1 against its fill): the old
+    // `disabled:opacity-70` blended the primary fill and its label to 3.91:1. The muted surface
+    // fill, muted label, border and no shadow still read as unavailable.
+    const baseStyles = "inline-flex items-center justify-center gap-2 font-bold rounded-lg transition-all focus:outline-none disabled:cursor-not-allowed disabled:opacity-100 disabled:bg-surface-hover disabled:text-muted-foreground disabled:border disabled:border-border disabled:shadow-none group";
     
     const sizeStyles = {
       default: "px-4 h-[34px] text-sm",

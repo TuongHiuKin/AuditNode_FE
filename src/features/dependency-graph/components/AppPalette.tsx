@@ -25,7 +25,7 @@ export function AppPalette({ availableApps, availableExternalServices = [], isLo
           <button 
             onClick={onClose}
             className="p-1.5 hover:bg-surface rounded-md text-muted-foreground hover:text-foreground transition-colors"
-            aria-label="Close Palette"
+            aria-label="Close"
           >
             <X size={18} />
           </button>
