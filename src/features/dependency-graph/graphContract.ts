@@ -628,24 +628,56 @@ export function graphNodeLabel(node: Node | undefined, fallbackId: string): stri
 }
 
 /**
+ * Keeps the canvas place, parent and size of a node the loaded graph also carries. Node data
+ * (name, risk, edit right) still comes from the loaded graph.
+ */
+function keepCanvasPlacement(loaded: Node, canvas: Node): Node {
+  const style = canvas.style ? { ...loaded.style, ...canvas.style } : loaded.style;
+  const width = canvas.style?.width;
+  const height = canvas.style?.height;
+  const isServer = loaded.type === "serverNode" || canvas.type === "serverNode";
+  return {
+    ...loaded,
+    position: canvas.position,
+    parentId: canvas.parentId,
+    extent: canvas.extent,
+    style,
+    ...(isServer ? {
+      data: {
+        ...loaded.data,
+        ...(width === undefined ? {} : { width }),
+        ...(height === undefined ? {} : { height }),
+      },
+    } : {}),
+  };
+}
+
+/**
  * Puts the user's unsaved additions back on a freshly reloaded graph.
  *
  * An addition is a node or an edge the canvas has and the last loaded or saved graph does not.
  * An addition stays when what it refers to still exists: its parent node, its two endpoints.
  * Everything the baseline had and the canvas no longer has comes back from `loaded`, and an
  * addition the loaded graph also carries is not drawn twice.
+ *
+ * With `sameVersion` the loaded graph is the one the canvas is already based on (nobody else
+ * changed it): the canvas keeps the place, parent and size of a node it holds, and a node or
+ * edge deleted on the canvas stays deleted. Without it the loaded graph wins, as after a
+ * conflict where the message says moves and deletions may be lost.
  */
 export function mergeUnsavedAdditions(input: {
   loaded: GraphSnapshot;
   baseline: GraphSnapshot;
   canvas: GraphSnapshot;
+  sameVersion?: boolean;
 }): MergeUnsavedResult {
-  const { loaded, baseline, canvas } = input;
+  const { loaded, baseline, canvas, sameVersion = false } = input;
   const loadedNodeIds = new Set(loaded.nodes.map((node) => node.id));
   const loadedEdgeIds = new Set(loaded.edges.map((edge) => edge.id));
   const baselineNodeIds = new Set(baseline.nodes.map((node) => node.id));
   const baselineEdgeIds = new Set(baseline.edges.map((edge) => edge.id));
   const canvasNodeById = new Map(canvas.nodes.map((node) => [node.id, node]));
+  const canvasEdgeIds = new Set(canvas.edges.map((edge) => edge.id));
   const baselineNodeById = new Map(baseline.nodes.map((node) => [node.id, node]));
 
   const dropped: string[] = [];
@@ -673,9 +705,26 @@ export function mergeUnsavedAdditions(input: {
     dropped.push(`Dropped ${graphNodeLabel(node, node.id)}: what it was placed in is no longer in the graph.`);
   }
 
-  const nodes = [...loaded.nodes, ...nodeAdditions.filter((node) => keptNodeIds.has(node.id))];
+  const loadedNodes: Node[] = [];
+  for (const node of loaded.nodes) {
+    if (!sameVersion) {
+      loadedNodes.push(node);
+      continue;
+    }
+    const canvasNode = canvasNodeById.get(node.id);
+    if (!canvasNode) {
+      // Deleted on the canvas since the baseline: stays deleted while nobody else changed the graph.
+      if (!baselineNodeIds.has(node.id)) loadedNodes.push(node);
+      continue;
+    }
+    loadedNodes.push(baselineNodeIds.has(node.id) ? keepCanvasPlacement(node, canvasNode) : node);
+  }
+
+  const nodes = [...loadedNodes, ...nodeAdditions.filter((node) => keptNodeIds.has(node.id))];
   const nodeIds = new Set(nodes.map((node) => node.id));
-  const edges = [...loaded.edges];
+  const edges = loaded.edges.filter(
+    (edge) => !(sameVersion && baselineEdgeIds.has(edge.id) && !canvasEdgeIds.has(edge.id)),
+  );
   const edgeAdditions = canvas.edges.filter(
     (edge) => !baselineEdgeIds.has(edge.id) && !loadedEdgeIds.has(edge.id),
   );

@@ -101,6 +101,16 @@ function boxContainsPoint(topLeft: { x: number; y: number }, size: { width: numb
     && point.y >= topLeft.y && point.y <= topLeft.y + size.height;
 }
 
+/** Nodes the save really stores: an external service with no connection is not stored at all. */
+function storedBaselineNodes(nodes: Node[], edges: Edge[]): Node[] {
+  const connectedExternalIds = new Set(
+    edges
+      .filter((edge) => nodes.some((node) => node.id === edge.source && node.type === "appNode"))
+      .map((edge) => edge.target),
+  );
+  return nodes.filter((node) => node.type !== "externalServiceNode" || connectedExternalIds.has(node.id));
+}
+
 const emptyPendingChanges = (): PendingTopologyChanges => ({
   changedNodeIds: new Set<string>(),
   deletedNodeIds: new Set<string>(),
@@ -120,6 +130,8 @@ export function useDependencyLogic() {
   const nodesRef = useRef<Node[]>([]);
   const edgesRef = useRef<Edge[]>([]);
   const lastAppliedLoadRef = useRef<{ keyId: string; graph: unknown } | null>(null);
+  /** The query key of the graph the canvas is currently drawn from. */
+  const lastAppliedKeyRef = useRef<string | null>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
   const canEditGraph = view === "mine" || nodes.some((node) => node.data?.canEdit === true);
   const isAuditor = view === "shared" && canEditGraph;
@@ -176,6 +188,7 @@ export function useDependencyLogic() {
     topologyVersionRef.current = 0;
     pendingChangesRef.current = emptyPendingChanges();
     baselineGraphRef.current = { nodes: [], edges: [] };
+    lastAppliedKeyRef.current = null;
     nodesRef.current = [];
     edgesRef.current = [];
     setNodes([]);
@@ -192,6 +205,7 @@ export function useDependencyLogic() {
     topologyVersionRef.current = 0;
     pendingChangesRef.current = emptyPendingChanges();
     baselineGraphRef.current = { nodes: [], edges: [] };
+    lastAppliedKeyRef.current = null;
     nodesRef.current = [];
     edgesRef.current = [];
     setNodes([]);
@@ -881,6 +895,8 @@ export function useDependencyLogic() {
     // in flight, but only the answer to this visit's read is the base of a save.
     staleTime: 0,
     refetchOnMount: "always",
+    // A lost and restored network must not reload the graph over the canvas.
+    refetchOnReconnect: false,
     // Every answer is its own object, so a refetch that repeats the same graph is still applied.
     structuralSharing: false,
   });
@@ -889,14 +905,22 @@ export function useDependencyLogic() {
   const applyLoadedGraph = useCallback((result: LoadedGraph) => {
     const loaded = { nodes: result.nodes, edges: result.edges };
     const canvas = { nodes: nodesRef.current, edges: edgesRef.current };
-    const merged = mergeUnsavedAdditions({ loaded, baseline: baselineGraphRef.current, canvas });
+    // A reload of the same scope that carries the version the canvas is already based on is not a
+    // conflict: nobody else changed the graph, so the canvas keeps its layout and its deletions.
+    // A load for another scope or filter (a new layout) is not that reload and wins as before.
+    const sameGraph = lastAppliedKeyRef.current === result.requestKey;
+    const sameVersion = sameGraph && result.version === topologyVersionRef.current;
+    const merged = mergeUnsavedAdditions({ loaded, baseline: baselineGraphRef.current, canvas, sameVersion });
     baselineGraphRef.current = { nodes: result.nodes, edges: result.edges };
     nodesRef.current = merged.nodes;
     edgesRef.current = merged.edges;
     setNodes(merged.nodes);
     setEdges(merged.edges);
     topologyVersionRef.current = result.version;
-    pendingChangesRef.current = emptyPendingChanges();
+    lastAppliedKeyRef.current = result.requestKey;
+    // Pending scoped changes survive such a reload too, otherwise a kept move or deletion would
+    // never reach the next save.
+    if (!sameVersion) pendingChangesRef.current = emptyPendingChanges();
     if (merged.dropped.length > 0) {
       toast.error(merged.dropped.join(" "));
     }
@@ -1237,7 +1261,10 @@ export function useDependencyLogic() {
         await apiClient.put("/api/v1/topology/state", request, { catalogRequest: true, catalogView: view });
         topologyVersionRef.current = sentVersion + 1;
         // The graph that was just accepted is the base the next save and reload compare against.
-        baselineGraphRef.current = { nodes, edges };
+        // Only what the save really stored belongs there: an external service with no connection
+        // is not in the topology state, so it must still count as an unsaved addition after a
+        // reload instead of disappearing with the reload.
+        baselineGraphRef.current = { nodes: storedBaselineNodes(nodes, edges), edges };
         pendingChangesRef.current = emptyPendingChanges();
       }
       toast.success("Network state saved successfully!");

@@ -1,13 +1,14 @@
 import { renderHook, waitFor, act } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ReactFlowProvider, type Edge, type Node } from "@xyflow/react";
+import { EdgeChangeset, NodeChangeset, ReactFlowProvider, type Edge, type Node } from "@xyflow/react";
 import React from "react";
 import apiClient from "@/shared/api/client";
 import { toast } from "sonner";
 import { mergeUnsavedAdditions } from "@/features/dependency-graph/graphContract";
 import { useDependencyLogic } from "@/features/dependency-graph/hooks/useDependencyLogic";
 import { CatalogAccessProvider, useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
+import { emptyCatalogFilters } from "@/shared/catalog/types";
 
 /**
  * The behaviour the dependency graph brief asks for beyond the visit and the conflict:
@@ -92,18 +93,53 @@ const paletteApps = [
 
 const emptyCatalog = { data: { items: [], nextCursor: null, hasNextPage: false } };
 
+/** The saved state of the fixture also on the fixture's own edge. */
+const savedTopologyEdges = [
+  {
+    id: "edge-1",
+    sourceNodeId: "mapping-1",
+    targetNodeId: "mapping-2",
+    sourceHandle: "",
+    targetHandle: "",
+    edgeType: "floatingSmooth",
+    label: "TCP",
+    referenceId: null,
+  },
+];
+
+/** A third-party service the palette offers and the map never returns: nothing stores it. */
+const thirdPartyServices = [
+  {
+    id: "stripe-1",
+    name: "Stripe",
+    kind: "SaaS",
+    endpoint: "https://api.stripe.com",
+    provider: "Stripe",
+    protocol: "HTTPS",
+    port: 443,
+    environment: "Production",
+    notes: null,
+    ownerUserId: "11111111-1111-4111-8111-111111111111",
+    dependentApplicationCount: 0,
+  },
+];
+
 type GraphMockOptions = {
   versions?: number[];
   servers?: unknown[];
   topologyNodes?: unknown[];
+  topologyEdges?: unknown[];
   applications?: unknown[];
+  externalServices?: unknown[];
 };
 
 function mockGraphApi(options: GraphMockOptions = {}) {
   const versions = options.versions ?? [1];
   const servers = options.servers ?? loadedServers;
   const topologyNodes = options.topologyNodes ?? savedTopologyNodes;
+  const topologyEdges = options.topologyEdges ?? [];
   const applications = options.applications ?? [];
+  const externalServices = options.externalServices ?? [];
   const calls = { map: 0, state: 0 };
   let stateReads = 0;
   vi.mocked(apiClient.get).mockImplementation((url: string) => {
@@ -115,13 +151,13 @@ function mockGraphApi(options: GraphMockOptions = {}) {
       calls.state += 1;
       const version = versions[Math.min(stateReads, versions.length - 1)];
       stateReads += 1;
-      return Promise.resolve({ data: { version, nodes: topologyNodes, edges: [] } });
+      return Promise.resolve({ data: { version, nodes: topologyNodes, edges: topologyEdges } });
     }
     if (url === "/api/v1/applications") {
       return Promise.resolve({ data: { items: applications, nextCursor: null, hasNextPage: false } });
     }
     if (url === "/api/v1/servers" || url === "/api/v1/datacenters") return Promise.resolve(emptyCatalog);
-    if (url === "/api/v1/external-services") return Promise.resolve({ data: [] });
+    if (url === "/api/v1/external-services") return Promise.resolve({ data: externalServices });
     return Promise.reject(new Error(`Unknown URL: ${url}`));
   });
   return calls;
@@ -141,6 +177,15 @@ function dropEvent(appId: string, x: number, y: number) {
     clientX: x,
     clientY: y,
     dataTransfer: { getData: (type: string) => (type === "application/reactflow" ? appId : "") },
+  } as unknown as React.DragEvent;
+}
+
+function externalDropEvent(serviceId: string, x: number, y: number) {
+  return {
+    preventDefault: vi.fn(),
+    clientX: x,
+    clientY: y,
+    dataTransfer: { getData: (type: string) => (type === "external-service/reactflow" ? serviceId : "") },
   } as unknown as React.DragEvent;
 }
 
@@ -175,6 +220,48 @@ describe("mergeUnsavedAdditions edge cases", () => {
 
     expect(result.nodes.map((node) => node.id)).toEqual(["srv-1", "mapping-1", "mapping-2"]);
     expect(result.dropped).toEqual([]);
+  });
+
+  const savedEdge: Edge = { id: "edge-1", source: "mapping-1", target: "mapping-2", data: { dependencyId: "dep-1" } };
+  const graphWithEdge = { nodes: [server, firstApp, secondApp], edges: [savedEdge] };
+
+  it("keeps the moved node and the deletions when the version is unchanged", () => {
+    const movedApp: Node = { ...firstApp, position: { x: 220, y: 300 } };
+    const canvas = { nodes: [server, movedApp], edges: [] as Edge[] };
+
+    const result = mergeUnsavedAdditions({ loaded: graphWithEdge, baseline: graphWithEdge, canvas, sameVersion: true });
+
+    expect(result.nodes.map((node) => node.id), "the deleted app stays deleted").toEqual(["srv-1", "mapping-1"]);
+    expect(result.nodes.find((node) => node.id === "mapping-1")?.position, "the moved app keeps its place").toEqual({ x: 220, y: 300 });
+    expect(result.edges.map((edge) => edge.id), "the deleted edge stays deleted").toEqual([]);
+    expect(result.dropped).toEqual([]);
+  });
+
+  it("keeps the loaded node data while the place comes from the canvas when the version is unchanged", () => {
+    const renamedApp: Node = {
+      ...firstApp,
+      data: { app: { id: "mapping-1", portMappingId: "mapping-1", appName: "App One (renamed)", risk: "HIGH" } },
+    };
+    const loaded = { nodes: [server, renamedApp, secondApp], edges: [savedEdge] };
+    const movedApp: Node = { ...firstApp, position: { x: 220, y: 300 } };
+    const canvas = { nodes: [server, movedApp, secondApp], edges: [savedEdge] };
+
+    const result = mergeUnsavedAdditions({ loaded, baseline: graphWithEdge, canvas, sameVersion: true });
+
+    const kept = result.nodes.find((node) => node.id === "mapping-1");
+    expect(kept?.position).toEqual({ x: 220, y: 300 });
+    expect((kept?.data as { app: { appName: string } }).app.appName).toBe("App One (renamed)");
+  });
+
+  it("takes the loaded place and brings the deleted node and edge back when the version is newer", () => {
+    const movedApp: Node = { ...firstApp, position: { x: 220, y: 300 } };
+    const canvas = { nodes: [server, movedApp], edges: [] as Edge[] };
+
+    const result = mergeUnsavedAdditions({ loaded: graphWithEdge, baseline: graphWithEdge, canvas });
+
+    expect(result.nodes.map((node) => node.id)).toEqual(["srv-1", "mapping-1", "mapping-2"]);
+    expect(result.nodes.find((node) => node.id === "mapping-1")?.position).toEqual({ x: 40, y: 60 });
+    expect(result.edges.map((edge) => edge.id)).toEqual(["edge-1"]);
   });
 });
 
@@ -352,5 +439,113 @@ describe("dependency graph save and reload flows", () => {
     await waitFor(() => expect(result.current.nodes.some((node) => node.id === "box-new")).toBe(false));
     await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "appNode")).toHaveLength(2));
     expect(result.current.nodes.some((node) => node.id === "box-new"), "the other scope's additions are gone").toBe(false);
+  });
+
+  it("keeps a moved node and the deleted node and edge when a reload carries the same version", async () => {
+    mockGraphApi({ topologyEdges: savedTopologyEdges });
+    const { result } = renderHook(() => useDependencyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.canSaveGraph).toBe(true));
+    expect(result.current.edges.map((edge) => edge.id)).toEqual(["edge-1"]);
+
+    act(() => {
+      result.current.onNodesChange(new NodeChangeset([
+        { type: "position", id: "mapping-1", position: { x: 220, y: 300 }, dragging: false },
+        { type: "remove", id: "mapping-2" },
+      ]));
+    });
+    act(() => { result.current.onEdgesChange(new EdgeChangeset([{ type: "remove", id: "edge-1" }])); });
+    expect(result.current.nodes.some((node) => node.id === "mapping-2")).toBe(false);
+
+    const beforeReload = result.current.nodes;
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: ["catalog-graph", "dependency-map"] }); });
+    await waitFor(() => expect(result.current.nodes).not.toBe(beforeReload));
+    await waitFor(() => expect(result.current.canSaveGraph).toBe(true));
+
+    expect(result.current.nodes.find((node) => node.id === "mapping-1")?.position, "the moved node keeps its place").toEqual({ x: 220, y: 300 });
+    expect(result.current.nodes.some((node) => node.id === "mapping-2"), "the deleted node stays deleted").toBe(false);
+    expect(result.current.edges.some((edge) => edge.id === "edge-1"), "the deleted edge stays deleted").toBe(false);
+  });
+
+  it("takes the loaded graph again when a reload carries a newer version", async () => {
+    mockGraphApi({ versions: [1, 2], topologyEdges: savedTopologyEdges });
+    const { result } = renderHook(() => useDependencyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.canSaveGraph).toBe(true));
+
+    act(() => {
+      result.current.onNodesChange(new NodeChangeset([
+        { type: "position", id: "mapping-1", position: { x: 220, y: 300 }, dragging: false },
+        { type: "remove", id: "mapping-2" },
+      ]));
+    });
+    act(() => { result.current.onEdgesChange(new EdgeChangeset([{ type: "remove", id: "edge-1" }])); });
+
+    const beforeReload = result.current.nodes;
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: ["catalog-graph", "dependency-map"] }); });
+    await waitFor(() => expect(result.current.nodes).not.toBe(beforeReload));
+    await waitFor(() => expect(result.current.canSaveGraph).toBe(true));
+
+    expect(result.current.nodes.find((node) => node.id === "mapping-1")?.position, "the newer version wins the layout").toEqual({ x: 40, y: 60 });
+    expect(result.current.nodes.some((node) => node.id === "mapping-2"), "the deleted node comes back").toBe(true);
+    expect(result.current.edges.some((edge) => edge.id === "edge-1"), "the deleted edge comes back").toBe(true);
+  });
+
+  it("keeps the pending scoped move when a shared view reload carries the same version", async () => {
+    mockGraphApi();
+    const sharedWrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>
+        <CatalogAccessProvider
+          principalId="shared-viewer"
+          initialView="shared"
+          initialFilters={{ ...emptyCatalogFilters, ownerUserId: "11111111-1111-4111-8111-111111111111" }}
+        >
+          <ReactFlowProvider>{children}</ReactFlowProvider>
+        </CatalogAccessProvider>
+      </QueryClientProvider>
+    );
+    const { result } = renderHook(() => useDependencyLogic(), { wrapper: sharedWrapper });
+    await waitFor(() => expect(result.current.canSaveGraph).toBe(true));
+    expect(result.current.nodes.find((node) => node.id === "mapping-1")?.data?.canEdit, "the viewer edits this deployment").toBe(true);
+
+    act(() => result.current.onNodesChange(new NodeChangeset([
+      { type: "position", id: "mapping-1", position: { x: 40, y: 50 }, dragging: false },
+    ])));
+    const beforeReload = result.current.nodes;
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: ["catalog-graph", "dependency-map"] }); });
+    await waitFor(() => expect(result.current.nodes).not.toBe(beforeReload));
+    await waitFor(() => expect(result.current.canSaveGraph).toBe(true));
+
+    expect(result.current.nodes.find((node) => node.id === "mapping-1")?.position).toEqual({ x: 40, y: 50 });
+    await act(async () => { await result.current.handleSaveNetworkState(); });
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/api/v1/topology/commands",
+      {
+        version: 1,
+        operations: [expect.objectContaining({ type: "moveNode", nodeId: "mapping-1", x: 40, y: 50 })],
+      },
+      expect.objectContaining({ catalogView: "shared" }),
+    );
+  });
+
+  it("keeps an external service with no connection after a save and a reload", async () => {
+    const calls = mockGraphApi({ versions: [1, 2], externalServices: thirdPartyServices });
+    vi.mocked(apiClient.put).mockResolvedValue({ data: {} });
+    const { result } = renderHook(() => useDependencyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.availableExternalServices).toHaveLength(1));
+    await waitFor(() => expect(result.current.canSaveGraph).toBe(true));
+
+    act(() => { result.current.onDrop(externalDropEvent("stripe-1", 500, 300)); });
+    await waitFor(() => expect(result.current.nodes.some((node) => node.id === "external-stripe-1")).toBe(true));
+
+    await act(async () => { await result.current.handleSaveNetworkState(); });
+    expect(vi.mocked(apiClient.put).mock.calls.some(([url]) => url === "/api/v1/topology/state")).toBe(true);
+
+    const beforeReload = result.current.nodes;
+    await act(async () => { await queryClient.invalidateQueries({ queryKey: ["catalog-graph", "dependency-map"] }); });
+    await waitFor(() => expect(result.current.nodes).not.toBe(beforeReload));
+    await waitFor(() => expect(calls.map).toBe(2));
+    await waitFor(() => expect(result.current.canSaveGraph).toBe(true));
+
+    expect(result.current.nodes.some((node) => node.id === "external-stripe-1"), "the dropped external service survives the reload").toBe(true);
   });
 });
