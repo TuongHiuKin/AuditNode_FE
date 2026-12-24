@@ -146,4 +146,20 @@ describe("DeleteConfirmationModal", () => {
       expect(onClose).toHaveBeenCalled();
     });
   });
+
+  it("gives its icon-only close button the accessible name Close", async () => {
+    vi.mocked(apiClient.get).mockResolvedValueOnce({ data: { count: 0 } });
+
+    render(
+      <DeleteConfirmationModal
+        entityId="app-1"
+        entityName="Test App"
+        entityType="APP"
+        onClose={vi.fn()}
+        onSuccess={vi.fn()}
+      />
+    );
+
+    expect(await screen.findByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
 });

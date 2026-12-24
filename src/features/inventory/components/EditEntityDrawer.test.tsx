@@ -266,4 +266,20 @@ describe("EditEntityDrawer", () => {
     
     expect(onClose).not.toHaveBeenCalled();
   });
+
+  it("gives its icon-only close button the accessible name Close", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: [] } as never);
+
+    render(
+      <EditEntityDrawer
+        entityId="srv-123"
+        entityType="SERVER"
+        onClose={vi.fn()}
+        onApplicationsUpdated={onApplicationsUpdated}
+        onServersUpdated={onServersUpdated}
+      />
+    );
+
+    expect(await screen.findByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
 });
