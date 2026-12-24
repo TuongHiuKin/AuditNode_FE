@@ -74,7 +74,12 @@ test.describe("External services", () => {
     await dialog.getByLabel("Environment").selectOption("Staging");
     await dialog.getByRole("button", { name: "Record service", exact: true }).click();
 
-    await expect(page.getByText(/already recorded a service with this name/i)).toBeVisible({ timeout: 15_000 });
+    await expect(dialog.getByRole("alert")).toContainText(/already recorded a service with this name/i, {
+      timeout: 15_000,
+    });
+    await expect(dialog, "the dialog closed on a refused request").toBeVisible();
+    await expect(dialog.getByLabel("Name"), "the typed name was lost on the refusal").toHaveValue(name);
+    await expect(dialog.getByLabel("Environment")).toHaveValue("Staging");
 
     const created = await request.get(`${backend}/api/v1/external-services?search=Dup%20e2e`, { headers });
     for (const service of await created.json() as { id: string }[])
