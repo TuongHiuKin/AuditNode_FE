@@ -171,28 +171,33 @@ async function signInAndOpenDependencies(page: Page): Promise<void> {
  * Records every animation frame from the moment it is installed. The first frame in which the
  * canvas holds all its boxes and every one of them is visible is marked as the start; the second
  * visit's answer lands after that, while the recorder is still running.
+ *
+ * Written as a function a page can run: inline before a visit, and at document start
+ * (addInitScript) for a full page reload.
  */
-async function startRecording(page: Page): Promise<void> {
-  await page.evaluate((expected) => {
-    const holder = window as unknown as { __graphSteady?: SteadyRecorder };
-    const recorder: SteadyRecorder = { frames: [], start: null, stop: false, expected };
-    holder.__graphSteady = recorder;
-    const tick = () => {
-      if (recorder.stop) return;
-      const nodes = Array.from(document.querySelectorAll<HTMLElement>(".react-flow__node"));
-      const frame: Sample = nodes.map((element) => ({
-        id: element.getAttribute("data-id") ?? "",
-        hidden: getComputedStyle(element).visibility === "hidden",
-        transform: element.style.transform,
-      }));
-      recorder.frames.push(frame);
-      if (recorder.start === null && frame.length === recorder.expected && frame.every((node) => !node.hidden)) {
-        recorder.start = recorder.frames.length - 1;
-      }
-      requestAnimationFrame(tick);
-    };
+function installSteadyRecorder(expected: number): void {
+  const holder = window as unknown as { __graphSteady?: SteadyRecorder };
+  const recorder: SteadyRecorder = { frames: [], start: null, stop: false, expected };
+  holder.__graphSteady = recorder;
+  const tick = () => {
+    if (recorder.stop) return;
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>(".react-flow__node"));
+    const frame: Sample = nodes.map((element) => ({
+      id: element.getAttribute("data-id") ?? "",
+      hidden: getComputedStyle(element).visibility === "hidden",
+      transform: element.style.transform,
+    }));
+    recorder.frames.push(frame);
+    if (recorder.start === null && frame.length === recorder.expected && frame.every((node) => !node.hidden)) {
+      recorder.start = recorder.frames.length - 1;
+    }
     requestAnimationFrame(tick);
-  }, NODE_COUNT);
+  };
+  requestAnimationFrame(tick);
+}
+
+async function startRecording(page: Page): Promise<void> {
+  await page.evaluate(installSteadyRecorder, NODE_COUNT);
 }
 
 async function stopRecording(page: Page): Promise<{ frames: Sample[]; start: number | null }> {
@@ -203,6 +208,30 @@ async function stopRecording(page: Page): Promise<{ frames: Sample[]; start: num
     recorder.stop = true;
     return { frames: recorder.frames, start: recorder.start };
   });
+}
+
+/** How many frames the recorder holds in total, and how many since the canvas was first drawn. */
+async function recordedFrames(page: Page): Promise<{ total: number; sinceStart: number }> {
+  return page.evaluate(() => {
+    const recorder = (window as unknown as { __graphSteady?: SteadyRecorder }).__graphSteady;
+    if (!recorder) return { total: 0, sinceStart: 0 };
+    return {
+      total: recorder.frames.length,
+      sinceStart: recorder.start === null ? 0 : recorder.frames.length - recorder.start,
+    };
+  });
+}
+
+/**
+ * Waits until the recorder holds more than `count` frames since the canvas was first drawn
+ * completely. Letting the recorder count the frames, instead of waiting a fixed number of
+ * animation frames, keeps the sample the same however many frames the browser drew in between.
+ */
+async function waitForRecordedFrames(page: Page, count: number): Promise<void> {
+  await expect.poll(async () => (await recordedFrames(page)).sinceStart, {
+    timeout: 5000,
+    message: `the recorder draws more than ${count} frames after the canvas was drawn`,
+  }).toBeGreaterThan(count);
 }
 
 /** What a box that was already drawn did in the recorded frames: hidden again, or moved. */
@@ -252,18 +281,13 @@ test.describe("A reload of the dependency graph keeps every drawn box steady", (
     expect(answer.status(), "the second visit's map answer arrived").toBe(200);
     // The button is enabled only after this visit's answer has been applied to the canvas.
     await expect(saveButton(page), "the graph of this visit is loaded").toBeEnabled({ timeout: 15000 });
-    // Sample a few more frames after the answer was applied: the hide lasts about 50 ms.
-    await page.evaluate(
-      () => new Promise<void>((resolve) => {
-        let frames = 0;
-        const next = () => {
-          frames += 1;
-          if (frames >= 6) resolve();
-          else requestAnimationFrame(next);
-        };
-        requestAnimationFrame(next);
-      }),
-    );
+    // Sample a few more frames after the answer was applied: the hide lasts about 50 ms. The
+    // recorder counts the frames, so the sample is the same whatever the browser drew in between.
+    const framesAtAnswer = (await recordedFrames(page)).total;
+    await expect.poll(async () => {
+      const { total, sinceStart } = await recordedFrames(page);
+      return total - framesAtAnswer >= 6 && sinceStart > 6;
+    }, { timeout: 5000, message: "frames are recorded after the answer was applied" }).toBe(true);
 
     const { frames, start } = await stopRecording(page);
     expect(start, "the recorder saw the second visit draw all its boxes").not.toBeNull();
@@ -275,6 +299,31 @@ test.describe("A reload of the dependency graph keeps every drawn box steady", (
     expect(
       steadyProblems(afterStart),
       `a box that was already drawn was hidden or moved by the reload:\n${steadyProblems(afterStart).join("\n")}`,
+    ).toEqual([]);
+  });
+
+  test("a full page reload draws every box once and moves none after that", async ({ page }) => {
+    await mockApi(page, { mapDelayMs: 0 });
+    await signInAndOpenDependencies(page);
+
+    // The recorder starts with the reloaded document, so its frames show the canvas being drawn.
+    await page.addInitScript(installSteadyRecorder, NODE_COUNT);
+    await page.reload();
+    await expect(page.locator(".react-flow")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator(".react-flow__node-externalServiceNode")).toHaveCount(2, { timeout: 15000 });
+    await waitForEveryNodeVisible(page);
+    // Sample a few more frames after the canvas was drawn: nothing may hide or move.
+    await waitForRecordedFrames(page, 6);
+
+    const { frames, start } = await stopRecording(page);
+    expect(start, "the recorder saw the reloaded page draw all its boxes").not.toBeNull();
+    const afterStart = frames.slice(start!);
+    expect(afterStart.length, "frames were recorded from the first fully drawn one").toBeGreaterThan(6);
+    expect(afterStart[0], "the first recorded frame holds every box").toHaveLength(NODE_COUNT);
+
+    expect(
+      steadyProblems(afterStart),
+      `a box that was already drawn was hidden or moved after the reload:\n${steadyProblems(afterStart).join("\n")}`,
     ).toEqual([]);
   });
 });
