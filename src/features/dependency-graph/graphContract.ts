@@ -604,3 +604,139 @@ export function restoreTopologyState(
 
   return { nodes, edges: baseEdges };
 }
+
+export interface GraphSnapshot {
+  nodes: Node[];
+  edges: Edge[];
+}
+
+export interface MergeUnsavedResult extends GraphSnapshot {
+  /** One sentence per addition that could not be kept, naming what it was. */
+  dropped: string[];
+}
+
+/** What a node is called in a message: the application name, the label, the hostname or its id. */
+export function graphNodeLabel(node: Node | undefined, fallbackId: string): string {
+  const data = node?.data as Record<string, unknown> | undefined;
+  const app = data?.app as { appName?: unknown } | undefined;
+  if (typeof app?.appName === "string" && app.appName.length > 0) return app.appName;
+  if (typeof data?.label === "string" && data.label.length > 0) return data.label;
+  if (typeof data?.name === "string" && data.name.length > 0) return data.name;
+  const server = data?.server as { hostname?: unknown } | undefined;
+  if (typeof server?.hostname === "string" && server.hostname.length > 0) return server.hostname;
+  return fallbackId;
+}
+
+/**
+ * Keeps the canvas place, parent and size of a node the loaded graph also carries. Node data
+ * (name, risk, edit right) still comes from the loaded graph.
+ */
+function keepCanvasPlacement(loaded: Node, canvas: Node): Node {
+  const style = canvas.style ? { ...loaded.style, ...canvas.style } : loaded.style;
+  const width = canvas.style?.width;
+  const height = canvas.style?.height;
+  const isServer = loaded.type === "serverNode" || canvas.type === "serverNode";
+  return {
+    ...loaded,
+    position: canvas.position,
+    parentId: canvas.parentId,
+    extent: canvas.extent,
+    style,
+    ...(isServer ? {
+      data: {
+        ...loaded.data,
+        ...(width === undefined ? {} : { width }),
+        ...(height === undefined ? {} : { height }),
+      },
+    } : {}),
+  };
+}
+
+/**
+ * Puts the user's unsaved additions back on a freshly reloaded graph.
+ *
+ * An addition is a node or an edge the canvas has and the last loaded or saved graph does not.
+ * An addition stays when what it refers to still exists: its parent node, its two endpoints.
+ * Everything the baseline had and the canvas no longer has comes back from `loaded`, and an
+ * addition the loaded graph also carries is not drawn twice.
+ *
+ * With `sameVersion` the loaded graph is the one the canvas is already based on (nobody else
+ * changed it): the canvas keeps the place, parent and size of a node it holds, and a node or
+ * edge deleted on the canvas stays deleted. Without it the loaded graph wins, as after a
+ * conflict where the message says moves and deletions may be lost.
+ */
+export function mergeUnsavedAdditions(input: {
+  loaded: GraphSnapshot;
+  baseline: GraphSnapshot;
+  canvas: GraphSnapshot;
+  sameVersion?: boolean;
+}): MergeUnsavedResult {
+  const { loaded, baseline, canvas, sameVersion = false } = input;
+  const loadedNodeIds = new Set(loaded.nodes.map((node) => node.id));
+  const loadedEdgeIds = new Set(loaded.edges.map((edge) => edge.id));
+  const baselineNodeIds = new Set(baseline.nodes.map((node) => node.id));
+  const baselineEdgeIds = new Set(baseline.edges.map((edge) => edge.id));
+  const canvasNodeById = new Map(canvas.nodes.map((node) => [node.id, node]));
+  const canvasEdgeIds = new Set(canvas.edges.map((edge) => edge.id));
+  const baselineNodeById = new Map(baseline.nodes.map((node) => [node.id, node]));
+
+  const dropped: string[] = [];
+  const nodeAdditions = canvas.nodes.filter(
+    (node) => !baselineNodeIds.has(node.id) && !loadedNodeIds.has(node.id),
+  );
+
+  // A drawn box and the app dropped into it are both additions, so a parent link may point at
+  // another addition. Keep an addition whose parent is loaded or is itself kept.
+  const keptNodeIds = new Set<string>();
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const node of nodeAdditions) {
+      if (keptNodeIds.has(node.id)) continue;
+      const parentId = node.parentId;
+      if (!parentId || loadedNodeIds.has(parentId) || keptNodeIds.has(parentId)) {
+        keptNodeIds.add(node.id);
+        grew = true;
+      }
+    }
+  }
+  for (const node of nodeAdditions) {
+    if (keptNodeIds.has(node.id)) continue;
+    dropped.push(`Dropped ${graphNodeLabel(node, node.id)}: what it was placed in is no longer in the graph.`);
+  }
+
+  const loadedNodes: Node[] = [];
+  for (const node of loaded.nodes) {
+    if (!sameVersion) {
+      loadedNodes.push(node);
+      continue;
+    }
+    const canvasNode = canvasNodeById.get(node.id);
+    if (!canvasNode) {
+      // Deleted on the canvas since the baseline: stays deleted while nobody else changed the graph.
+      if (!baselineNodeIds.has(node.id)) loadedNodes.push(node);
+      continue;
+    }
+    loadedNodes.push(baselineNodeIds.has(node.id) ? keepCanvasPlacement(node, canvasNode) : node);
+  }
+
+  const nodes = [...loadedNodes, ...nodeAdditions.filter((node) => keptNodeIds.has(node.id))];
+  const nodeIds = new Set(nodes.map((node) => node.id));
+  const edges = loaded.edges.filter(
+    (edge) => !(sameVersion && baselineEdgeIds.has(edge.id) && !canvasEdgeIds.has(edge.id)),
+  );
+  const edgeAdditions = canvas.edges.filter(
+    (edge) => !baselineEdgeIds.has(edge.id) && !loadedEdgeIds.has(edge.id),
+  );
+  for (const edge of edgeAdditions) {
+    const missingId = [edge.source, edge.target].find((id) => !nodeIds.has(id));
+    if (!missingId) {
+      edges.push(edge);
+      continue;
+    }
+    const missing = canvasNodeById.get(missingId) ?? baselineNodeById.get(missingId);
+    dropped.push(`Dropped the connection to ${graphNodeLabel(missing, missingId)}: that item is no longer in the graph.`);
+  }
+
+  return { nodes, edges, dropped };
+}

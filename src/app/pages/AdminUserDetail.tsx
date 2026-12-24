@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router";
 import { ArrowLeft, Lock, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { useHeader } from "@/app/hooks/useHeader";
 import {
   useLabelGrants,
   useOwnerCatalog,
@@ -21,6 +22,16 @@ export function AdminUserDetail() {
   const { id } = useParams<{ id: string }>();
   const [tab, setTab] = useState<Tab>("catalog");
   const catalog = useOwnerCatalog(id);
+  const { setHeader } = useHeader();
+
+  useEffect(() => {
+    setHeader(
+      ["ADMINISTRATION", "USERS"],
+      "User detail",
+      "Catalog visibility and sharing for one user.",
+      <ShieldCheck size={20} />,
+    );
+  }, [setHeader]);
 
   return (
     <div className="flex h-full flex-col gap-5 overflow-auto bg-background p-8">
