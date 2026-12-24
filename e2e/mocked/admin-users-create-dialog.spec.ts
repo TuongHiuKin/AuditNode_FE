@@ -1,15 +1,18 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 /**
  * The Create user button and its dialog on the User management page, measured in a real browser
- * with the API mocked: no visible page title above the bar, the dialog at 1440x900 and 390x844,
- * the focus on Username and back on the button, the values emptied on closing, no serious or
- * critical axe violation with the dialog open, and a very long username truncated in its column.
+ * with the API mocked: no visible page title above the bar, the dialog at 1440x900, 390x844 and
+ * 1280x560, the focus on Username and back on the button, the values emptied on closing, no
+ * serious or critical axe violation with the dialog open, and a very long username truncated in
+ * its column.
  */
 
 const DESKTOP = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
+const LOW_WINDOW = { width: 1280, height: 560 };
+const VERY_LOW_WINDOW = { width: 1280, height: 420 };
 const BLOCKING = new Set(["serious", "critical"]);
 const LONG_USERNAME = "averyveryverylongusernamewithoutanyspacesatall0123456789";
 
@@ -211,6 +214,97 @@ test("at 390 px the dialog fits the page and shows every field and button", asyn
 
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test("at 1280x560 the dialog stays inside the window and only the fields scroll in a lower window", async ({
+  page,
+}) => {
+  await openAdminUsers(page);
+  await page.setViewportSize(LOW_WINDOW);
+  await page.waitForTimeout(300);
+  const dialog = await openDialog(page);
+
+  const title = dialog.getByRole("heading", { name: "Create user" });
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  const submit = dialog.getByRole("button", { name: "Create user", exact: true });
+  const scroller = dialog.locator("form > div").first();
+  const role = dialog.getByLabel("Role", { exact: true });
+
+  const insideWindow = async (label: string, target: Locator, height: number) => {
+    const box = await target.boundingBox();
+    expect(box, `the ${label} has no layout box`).not.toBeNull();
+    expect(box!.y, `the ${label} starts at y=${box!.y.toFixed(1)}, above the window`).toBeGreaterThanOrEqual(0);
+    expect(
+      box!.y + box!.height,
+      `the ${label} ends at y=${(box!.y + box!.height).toFixed(1)} in a ${height} px window`,
+    ).toBeLessThanOrEqual(height);
+  };
+
+  const expectRoleInFieldsBox = async () => {
+    const roleBox = await role.boundingBox();
+    const scrollerBox = await scroller.boundingBox();
+    expect(roleBox, "the Role field has no layout box").not.toBeNull();
+    expect(scrollerBox, "the fields box has no layout box").not.toBeNull();
+    expect(roleBox!.y, "Role starts above the fields box").toBeGreaterThanOrEqual(scrollerBox!.y - 0.5);
+    expect(roleBox!.y + roleBox!.height, "Role ends below the fields box").toBeLessThanOrEqual(
+      scrollerBox!.y + scrollerBox!.height + 0.5,
+    );
+    await expect(role).toBeVisible();
+  };
+
+  // 1280x560: the dialog and its title, close button and buttons are all inside the window.
+  for (const [label, target] of [
+    ["dialog title", title],
+    ["close button", close],
+    ["Create user button", submit],
+  ] as const) {
+    await insideWindow(label, target, LOW_WINDOW.height);
+  }
+  await role.scrollIntoViewIfNeeded();
+  await expectRoleInFieldsBox();
+
+  // Lower than the dialog's own height: only the fields box scrolls; title and buttons stay put.
+  await page.setViewportSize(VERY_LOW_WINDOW);
+  await page.waitForTimeout(300);
+  for (const [label, target] of [
+    ["dialog title", title],
+    ["close button", close],
+    ["Create user button", submit],
+  ] as const) {
+    await insideWindow(label, target, VERY_LOW_WINDOW.height);
+  }
+  const before = await scroller.evaluate((element) => ({
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+    scrollTop: element.scrollTop,
+  }));
+  expect(
+    before.scrollHeight,
+    `the fields box is ${before.scrollHeight} px of content in ${before.clientHeight} px, so it does not scroll`,
+  ).toBeGreaterThan(before.clientHeight);
+  expect(before.scrollTop, "the fields box is already scrolled").toBe(0);
+
+  const titleTop = (await title.boundingBox())!.y;
+  const closeTop = (await close.boundingBox())!.y;
+  const submitTop = (await submit.boundingBox())!.y;
+  await role.scrollIntoViewIfNeeded();
+  const after = await scroller.evaluate((element) => ({ scrollTop: element.scrollTop }));
+  expect(after.scrollTop, "the fields box did not scroll to show Role").toBeGreaterThan(0);
+  await expectRoleInFieldsBox();
+
+  for (const [label, target] of [
+    ["dialog title", title],
+    ["close button", close],
+    ["Create user button", submit],
+  ] as const) {
+    await insideWindow(label, target, VERY_LOW_WINDOW.height);
+  }
+  expect((await title.boundingBox())!.y, "the title moved when the fields scrolled").toBeCloseTo(titleTop, 0);
+  expect((await close.boundingBox())!.y, "the close button moved when the fields scrolled").toBeCloseTo(closeTop, 0);
+  expect((await submit.boundingBox())!.y, "the Create user button moved when the fields scrolled").toBeCloseTo(
+    submitTop,
+    0,
+  );
 });
 
 test("with the dialog open there are no serious or critical axe violations", async ({ page }) => {
