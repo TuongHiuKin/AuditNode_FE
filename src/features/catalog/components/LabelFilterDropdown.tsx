@@ -1,8 +1,7 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Filter, Check, ChevronDown, Search } from "lucide-react";
-import apiClient from "@/shared/api/client";
+import { useCatalogPages } from "@/features/catalog/api/useCatalogPages";
 import { useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
-import type { CatalogPage } from "@/shared/catalog/types";
 
 /** The server accepts at most this many label ids on a list request. */
 export const MAX_SELECTED_LABELS = 20;
@@ -12,22 +11,10 @@ interface LabelFilterDropdownProps {
   onChange: (selectedKeys: string[]) => void;
 }
 
-interface LabelOption {
-  id: string;
-  key: string;
-  value: string;
-}
-
-function pageItems(data: CatalogPage<LabelOption> | LabelOption[]): LabelOption[] {
-  return Array.isArray(data) ? data : data.items ?? [];
-}
-
 export function LabelFilterDropdown({ selectedKeys, onChange }: LabelFilterDropdownProps) {
   const access = useCatalogAccess();
-  const [availableLabels, setAvailableLabels] = useState<LabelOption[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [hasNextPage, setHasNextPage] = useState(false);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const labelsQuery = useCatalogPages("labels");
+  const availableLabels = labelsQuery.items;
   const [isOpen, setIsOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [limitReached, setLimitReached] = useState(false);
@@ -37,67 +24,6 @@ export function LabelFilterDropdown({ selectedKeys, onChange }: LabelFilterDropd
   const previousScopeRef = useRef(`${access.principalId}:${access.view}:${access.filters.ownerUserId ?? "all"}`);
   onChangeRef.current = onChange;
   selectedKeysRef.current = selectedKeys;
-
-  // The dropdown asks for labels itself so a paged read keeps the list fresh with the chosen view.
-  useEffect(() => {
-    let cancelled = false;
-    setAvailableLabels([]);
-    setNextCursor(null);
-    setHasNextPage(false);
-    void (async () => {
-      try {
-        const response = await apiClient.get<CatalogPage<LabelOption> | LabelOption[]>("/api/v1/labels", {
-          params: {
-            view: access.view,
-            limit: 25,
-            ownerUserId: access.filters.ownerUserId || undefined,
-          },
-          catalogRequest: true,
-          catalogView: access.view,
-        });
-        if (cancelled) return;
-        const data = response.data;
-        setAvailableLabels(pageItems(data));
-        setNextCursor(Array.isArray(data) ? null : data.nextCursor ?? null);
-        setHasNextPage(Array.isArray(data) ? false : Boolean(data.hasNextPage));
-      } catch {
-        if (cancelled) return;
-        setAvailableLabels([]);
-        setNextCursor(null);
-        setHasNextPage(false);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [access.filters.ownerUserId, access.principalId, access.view]);
-
-  const loadMore = async () => {
-    if (!nextCursor || isLoadingMore) return;
-    setIsLoadingMore(true);
-    try {
-      const response = await apiClient.get<CatalogPage<LabelOption> | LabelOption[]>("/api/v1/labels", {
-        params: {
-          view: access.view,
-          limit: 25,
-          cursor: nextCursor,
-          ownerUserId: access.filters.ownerUserId || undefined,
-        },
-        catalogRequest: true,
-        catalogView: access.view,
-      });
-      const data = response.data;
-      const more = pageItems(data);
-      setAvailableLabels((current) => {
-        const seen = new Set(current.map((label) => label.id));
-        return [...current, ...more.filter((label) => !seen.has(label.id))];
-      });
-      setNextCursor(Array.isArray(data) ? null : data.nextCursor ?? null);
-      setHasNextPage(Array.isArray(data) ? false : Boolean(data.hasNextPage));
-    } catch {
-      // Keep the loaded labels; the next click tries again.
-    } finally {
-      setIsLoadingMore(false);
-    }
-  };
 
   useEffect(() => {
     const scope = `${access.principalId}:${access.view}:${access.filters.ownerUserId ?? "all"}`;
@@ -177,7 +103,23 @@ export function LabelFilterDropdown({ selectedKeys, onChange }: LabelFilterDropd
             />
           </div>
           <div className="max-h-[250px] overflow-y-auto p-1.5 flex flex-col gap-0.5">
-            {filteredLabels.length === 0 ? (
+            {labelsQuery.isLoading ? (
+              <p role="status" className="p-2 text-xs text-muted-foreground text-center italic">
+                Loading labels…
+              </p>
+            ) : labelsQuery.isError ? (
+              <div role="alert" className="p-2 text-center text-xs text-muted-foreground">
+                <p>Labels could not be loaded.</p>
+                <button
+                  type="button"
+                  onClick={() => void labelsQuery.refetch()}
+                  disabled={labelsQuery.isFetching}
+                  className="mt-1 rounded-lg border border-border px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50"
+                >
+                  {labelsQuery.isFetching ? "Loading…" : "Try again"}
+                </button>
+              </div>
+            ) : filteredLabels.length === 0 ? (
               <p className="p-2 text-xs text-muted-foreground text-center italic">
                 {searchTerm ? "No matches found" : "No labels found"}
               </p>
@@ -216,9 +158,9 @@ export function LabelFilterDropdown({ selectedKeys, onChange }: LabelFilterDropd
                 Clear labels
               </button>
             )}
-            {hasNextPage && (
-              <button type="button" onClick={() => void loadMore()} disabled={isLoadingMore} className="mt-1 rounded-lg border border-border px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">
-                {isLoadingMore ? "Loading…" : "Load more labels"}
+            {labelsQuery.hasNextPage && (
+              <button type="button" onClick={() => void labelsQuery.fetchNextPage()} disabled={labelsQuery.isFetchingNextPage} className="mt-1 rounded-lg border border-border px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">
+                {labelsQuery.isFetchingNextPage ? "Loading…" : "Load more labels"}
               </button>
             )}
           </div>

@@ -560,23 +560,33 @@ export function useDependencyLogic() {
       const data = response.data;
       const hasLabelFilter = labelIds.length > 0;
       // The map answers servers with their label key/value; resolve the chosen ids to those pairs
-      // so the label layout groups the same labels the filter names.
+      // so the label layout groups the same labels the filter names. The chosen label may sit on a
+      // later page of the label list, so read pages until every id is found or there are no more.
       const resolvedLabelPairs = new Set<string>();
       if (hasLabelFilter) {
-        try {
-          const labelsResponse = await apiClient.get<{ items?: Array<{ id: string; key: string; value: string }> }>("/api/v1/labels", {
-            params: { view, limit: 100, ownerUserId: filters.ownerUserId || undefined },
+        type LabelListPage = {
+          items?: Array<{ id: string; key: string; value: string }>;
+          nextCursor?: string | null;
+          hasNextPage?: boolean;
+        };
+        const remainingIds = new Set(labelIds);
+        let cursor: string | null = null;
+        do {
+          const labelsResponse: { data: LabelListPage } = await apiClient.get<LabelListPage>("/api/v1/labels", {
+            params: { view, limit: 100, cursor: cursor ?? undefined, ownerUserId: filters.ownerUserId || undefined },
             signal,
             catalogRequest: true,
             catalogView: view,
           });
-          const labelItems = labelsResponse.data?.items ?? [];
-          for (const label of labelItems) {
-            if (labelIds.includes(label.id)) resolvedLabelPairs.add(`${label.key}=${label.value}`);
+          const page: LabelListPage | undefined = labelsResponse.data;
+          for (const label of page?.items ?? []) {
+            if (remainingIds.has(label.id)) {
+              resolvedLabelPairs.add(`${label.key}=${label.value}`);
+              remainingIds.delete(label.id);
+            }
           }
-        } catch {
-          // Grouping falls back to the ids when the label list cannot be read.
-        }
+          cursor = remainingIds.size > 0 && page?.hasNextPage ? page.nextCursor ?? null : null;
+        } while (cursor !== null && remainingIds.size > 0);
       }
 
       const mappedNodes: Node[] = [];
@@ -624,11 +634,6 @@ export function useDependencyLogic() {
 
         data.servers?.forEach((srv: any) => {
           const matchLabel = (srv.labels || []).find((l: any) =>
-            (l.id !== undefined && labelIds.includes(l.id)) ||
-            labelIds.includes(l.key) ||
-            labelIds.includes(l.value) ||
-            labelIds.includes(`${l.key}:${l.value}`) ||
-            labelIds.includes(`${l.key}=${l.value}`) ||
             resolvedLabelPairs.has(`${l.key}=${l.value}`)
           );
           if (matchLabel) {

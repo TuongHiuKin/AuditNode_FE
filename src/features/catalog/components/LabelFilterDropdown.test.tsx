@@ -61,6 +61,7 @@ async function openDropdown() {
   const toggle = screen.getByText("Labels").closest("button");
   if (toggle) fireEvent.click(toggle);
   await waitFor(() => expect(screen.getByPlaceholderText("Search labels...")).toBeDefined());
+  await waitFor(() => expect(optionButton(/:/)).toBeDefined());
 }
 
 describe("LabelFilterDropdown", () => {

@@ -9,6 +9,7 @@ import { Dropdown } from "@/shared/ui/Dropdown";
 import { useServers } from "@/hooks/queries/useServers";
 import { useDatacenters } from "@/hooks/queries/useDatacenters";
 import { useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
+import { getErrorMessage } from "@/shared/utils/errorUtils";
 import { LabelBadge, LabelData } from "@/features/inventory/components/LabelBadge";
 import { LabelFilterDropdown } from "@/features/catalog/components/LabelFilterDropdown";
 import { ENV_OPTIONS } from "@/shared/catalog/environments";
@@ -80,7 +81,7 @@ export function ServerTable({
   const labelIds = filters.labelIds ?? [];
   const canManageSystem = view === "mine";
 
-  const { data: servers = [], isLoading, isError: isLoadError, hasNextPage, fetchNextPage, isFetchingNextPage } = useServers();
+  const { data: servers = [], isLoading, isError: isLoadError, error: serversError, hasNextPage, fetchNextPage, isFetchingNextPage } = useServers();
   const { data: datacenters = [] } = useDatacenters();
   
   const LAST_DC_KEY = "auditnode_last_datacenter";
@@ -263,13 +264,16 @@ export function ServerTable({
                         people debugging the wrong thing.
                       */}
                       {isLoadError
-                        ? "Could not load servers. The server may be unreachable."
-                        : labelIds.length > 0
+                        ? <span className="inline-flex items-center gap-2">
+                            {`Could not load servers: ${getErrorMessage(serversError, "The server may be unreachable.")}`}
+                            {labelIds.length > 0 && <button type="button" onClick={() => setFilters({ labelIds: [] })} className="text-primary-strong underline underline-offset-2">Clear labels</button>}
+                          </span>
+                        : labelIds.length > 0 && servers.length === 0
                           ? <span className="inline-flex items-center gap-2">No servers match these labels.
                               <button type="button" onClick={() => setFilters({ labelIds: [] })} className="text-primary-strong underline underline-offset-2">Clear labels</button>
                             </span>
                           : servers.length > 0
-                            ? "No servers match the current filters."
+                            ? (hasNextPage ? "No servers match the current filters. More rows can be loaded." : "No servers match the current filters.")
                             : "No servers recorded yet."}
                     </td>
                   </tr>

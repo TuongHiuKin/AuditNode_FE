@@ -11,6 +11,7 @@ import type { ApplicationResponse } from "@/shared/api/applicationTypes";
 import { useCatalogPages } from "@/features/catalog/api/useCatalogPages";
 import type { CatalogApplication } from "@/features/catalog/api/catalogApi";
 import { useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
+import { getErrorMessage } from "@/shared/utils/errorUtils";
 
 type AppRow = ApplicationResponse & CatalogApplication & {
   description?: string;
@@ -210,12 +211,17 @@ export function AppTable({
                 <tr>
                   <td colSpan={isSelectionMode ? 6 : 5} className="px-6 py-12 text-center text-sm text-muted-foreground italic">
                     {catalogApps.isError
-                      ? "Could not load applications. The server may be unreachable."
-                      : labelIds.length > 0
+                      ? <span className="inline-flex items-center gap-2">
+                          {`Could not load applications: ${getErrorMessage(catalogApps.error, "The server may be unreachable.")}`}
+                          {labelIds.length > 0 && <button type="button" onClick={() => setFilters({ labelIds: [] })} className="text-primary-strong underline underline-offset-2">Clear labels</button>}
+                        </span>
+                      : labelIds.length > 0 && apps.length === 0
                         ? <span className="inline-flex items-center gap-2">No applications match these labels.
                             <button type="button" onClick={() => setFilters({ labelIds: [] })} className="text-primary-strong underline underline-offset-2">Clear labels</button>
                           </span>
-                        : searchQuery ? "No applications match your search." : "No applications found. Check your backend connection."}
+                        : apps.length > 0
+                          ? (hasNextPage ? "No applications match the current filters. More rows can be loaded." : "No applications match the current filters.")
+                          : searchQuery ? "No applications match your search." : "No applications found. Check your backend connection."}
                   </td>
                 </tr>
               ) : (

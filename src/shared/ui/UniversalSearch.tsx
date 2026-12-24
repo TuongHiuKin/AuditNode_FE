@@ -52,7 +52,7 @@ const UniversalSearch: React.FC<UniversalSearchProps> = ({
     setIsLoading(false);
     setIsOpen(false);
     onChangeRef.current('');
-  }, [catalog.filters.labelIds, catalog.filters.ownerUserId, catalog.principalId, catalog.view]);
+  }, [catalog.filters.ownerUserId, catalog.principalId, catalog.view]);
 
   // 1. Debounce logic (500ms delay)
   useEffect(() => {

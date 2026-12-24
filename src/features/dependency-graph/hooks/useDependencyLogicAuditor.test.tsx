@@ -226,7 +226,7 @@ describe("useDependencyLogic Auditor commands", () => {
     const { result } = renderHook(() => useDependencyLogic(), { wrapper });
     await waitFor(() => expect(result.current.canEditGraph).toBe(true));
 
-    act(() => result.current.setSelectedLabels(["scope:payments"]));
+    act(() => result.current.setSelectedLabels(["99999999-9999-4999-8999-999999999999"]));
 
     await waitFor(() => {
       expect(result.current.nodes.some((node) => node.type === "boundaryFrame")).toBe(true);
