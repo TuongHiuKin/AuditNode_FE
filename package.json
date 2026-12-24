@@ -8,7 +8,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
-    "dev": "vite --strictPort",
+    "dev": "vite",
     "test": "vitest",
     "test:ci": "vitest run --reporter=default --reporter=junit --outputFile.junit=artifacts/vitest-junit.xml",
     "test:coverage": "vitest run --coverage --reporter=default --reporter=junit --outputFile.junit=artifacts/vitest-junit.xml",

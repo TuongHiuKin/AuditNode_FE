@@ -163,12 +163,8 @@
   --radius-xl: 18px;
 
   /* ── Spacing ──
-     Named steps for padding and gaps. They carry their own prefix so they cannot shadow the
-     width utilities: `max-w-sm/md/lg` belong to the container scale (24rem, 28rem, 32rem), and
-     a `--spacing-md` token made `max-w-md` compile to 16px. */
-  --spacing-step-sm: 8px;
-  --spacing-step-md: 16px;
-  --spacing-step-lg: 32px;
+     No `--spacing-sm/md/lg` token may come back: one made `max-w-sm/md/lg` compile to 8/16/32px
+     instead of the container scale (24rem, 28rem, 32rem). */
 }
 
 /* ---------------------------------------------------------------------------
