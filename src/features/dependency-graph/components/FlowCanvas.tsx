@@ -18,6 +18,7 @@ import ZoneNode from "@/features/dependency-graph/components/ZoneNode";
 import { BoundaryFrameNode } from "@/features/dependency-graph/components/BoundaryFrameNode";
 import { DependencyLabelGroupNode } from "@/features/dependency-graph/components/DependencyLabelGroupNode";
 import { GraphToolbar } from "@/features/dependency-graph/components/GraphToolbar";
+import { Button } from "@/shared/ui/Button";
 import { RemovableEdge } from "@/features/dependency-graph/components/RemovableEdge";
 import { FloatingSmoothStepEdge } from "@/features/dependency-graph/components/FloatingSmoothStepEdge";
 import { RestrictedNode } from "@/features/dependency-graph/components/RestrictedNode";
@@ -62,6 +63,8 @@ interface FlowCanvasProps {
   onPaneMouseUp?: () => void;
   readOnly?: boolean;
   canEditStructure?: boolean;
+  graphLoadError?: string | null;
+  onRetryGraphLoad?: () => void;
 }
 
 export function FlowCanvas({
@@ -86,6 +89,8 @@ export function FlowCanvas({
   onPaneMouseUp,
   readOnly = false,
   canEditStructure = false,
+  graphLoadError = null,
+  onRetryGraphLoad,
 }: FlowCanvasProps) {
   const { rows: probeRows, stale: probeStale } = useProbeStatusView();
   const handleDeleteEdge = useCallback((edgeId: string) => {
@@ -134,6 +139,20 @@ export function FlowCanvas({
           <div className="flex flex-col items-center gap-3 text-muted-foreground">
             <div className="w-8 h-8 border-2 border-border border-t-primary rounded-full animate-spin" />
             <span className="text-sm font-label uppercase">Building dependency graph...</span>
+          </div>
+        </div>
+      )}
+
+      {graphLoadError && (
+        <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-4">
+          <div
+            role="alert"
+            className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-lg border border-destructive/40 bg-surface px-4 py-2 text-sm text-foreground shadow-lg"
+          >
+            <span>{graphLoadError}</span>
+            {onRetryGraphLoad && (
+              <Button variant="outline" onClick={onRetryGraphLoad}>Retry</Button>
+            )}
           </div>
         </div>
       )}
