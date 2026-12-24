@@ -44,7 +44,10 @@ interface FlowCanvasProps {
   onNodesChange: any;
   onEdgesChange: any;
   onConnect: any;
+  onConnectStart?: any;
+  onConnectEnd?: any;
   onReconnect?: any;
+  onRearrange?: () => void;
   onDrop: any;
   onDragOver: any;
   onSelectionChange: any;
@@ -73,7 +76,10 @@ export function FlowCanvas({
   onNodesChange,
   onEdgesChange,
   onConnect,
+  onConnectStart,
+  onConnectEnd,
   onReconnect,
+  onRearrange,
   onDrop,
   onDragOver,
   onSelectionChange,
@@ -181,6 +187,8 @@ export function FlowCanvas({
         onNodesChange={readOnly ? undefined : onNodesChange}
         onEdgesChange={readOnly ? undefined : onEdgesChange}
         onConnect={readOnly ? undefined : onConnect}
+        onConnectStart={readOnly ? undefined : onConnectStart}
+        onConnectEnd={readOnly ? undefined : onConnectEnd}
         onReconnect={readOnly ? undefined : onReconnect}
         isValidConnection={(connection) => connection.source !== connection.target}
         onSelectionChange={onSelectionChange}
@@ -206,7 +214,7 @@ export function FlowCanvas({
         selectionOnDrag={false}
       >
         <Background color="#1e293b" gap={20} size={1} variant={BackgroundVariant.Dots} />
-        <GraphToolbar onQuickAdd={onQuickAdd} onAddGroup={onAddGroup} onAddBoundaryFrame={onAddBoundaryFrame} canEditStructure={canEditStructure} />
+        <GraphToolbar onQuickAdd={onQuickAdd} onAddGroup={onAddGroup} onAddBoundaryFrame={onAddBoundaryFrame} canEditStructure={canEditStructure} onRearrange={canEditStructure ? onRearrange : undefined} />
         <MiniMap
           nodeColor={(n) => (n.type === "serverNode" ? "var(--color-surface)" : "var(--color-primary)")}
           maskColor="var(--color-background)"

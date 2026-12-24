@@ -32,11 +32,13 @@ export default function App() {
   );
 }
 
-function AuthenticatedApplication() {
+export function AuthenticatedApplication() {
   const { status, user } = useAuth();
   const principalId = status === "authenticated" && user ? user.id : "anonymous";
   return (
-    <CatalogAccessProvider key={principalId} principalId={principalId}>
+    // No `key` on the provider: the principal reset lives inside CatalogAccessProvider, so a
+    // restore that ends while the user is typing does not remount the router under them.
+    <CatalogAccessProvider principalId={principalId}>
       <RouterProvider router={router} />
     </CatalogAccessProvider>
   );

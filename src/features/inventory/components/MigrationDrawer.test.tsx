@@ -176,7 +176,7 @@ describe("MigrationDrawer", () => {
         onServersUpdated={vi.fn()}
       />,
     );
-    expect(await screen.findByRole("button", { name: "Close details" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Close" })).toBeInTheDocument();
   });
 
   it("names the server select through an associated label", async () => {
