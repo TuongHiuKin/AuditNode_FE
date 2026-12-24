@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Link } from "react-router";
 import axios from "axios";
 import { Search, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -67,7 +68,10 @@ async function refreshOwnIdentity(): Promise<void> {
   }
 }
 
-const CELL_FIELD = "w-full min-w-0 rounded border border-border bg-background px-2 py-1";
+const CELL_FIELD = "h-7 w-full min-w-0 rounded border border-border bg-background px-2";
+/** The username links to the page of that user and shows as a link on hover and on focus. */
+const USER_LINK =
+  "rounded-sm text-foreground hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60";
 
 /**
  * Every action button has a fixed width and the block around them a fixed width, so the buttons
@@ -97,7 +101,7 @@ interface RowEditorProps {
 function UserRowEditor({ user, draft, saving, message, onChange, onCancel, onSave, onKeyDown }: RowEditorProps) {
   const fieldId = (field: string) => `row-${user.id}-${field}`;
   return (
-    <tr className="border-t border-border bg-panel/40 align-top" onKeyDown={onKeyDown}>
+    <tr className="border-t border-border bg-panel/40" onKeyDown={onKeyDown}>
       <td className="p-3">
         <label htmlFor={fieldId("username")} className="sr-only">Username of {user.username}</label>
         <input
@@ -270,16 +274,15 @@ export function AdminUsers() {
   const rows = users.data ?? [];
   const editingId = editor?.row.id ?? null;
   const rowMessage = message ?? notice;
-  const hasOwnRow = selfId !== null && rows.some((user) => user.id === selfId);
 
   return (
     <div className="flex h-full min-w-0 flex-col gap-5 overflow-auto bg-background p-8">
-      <header>
+      <header className="shrink-0">
         <h1 className="flex items-center gap-2 text-xl font-bold"><Users className="text-primary-strong" />User management</h1>
         <p className="text-sm text-muted-foreground">Manage identities and system administrators.</p>
       </header>
 
-      <div className="flex w-full min-w-0 flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
+      <div className="flex w-full min-w-0 shrink-0 flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
         <form className="flex w-full min-w-0 gap-2 lg:w-[20rem] lg:shrink-0" onSubmit={submitSearch}>
           <label className="relative min-w-0 flex-1">
             <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
@@ -320,8 +323,8 @@ export function AdminUsers() {
       ) : users.isError ? (
         <p className="text-danger">Unable to load users.</p>
       ) : (
-        <div className="w-full min-w-0 overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[46rem] table-fixed border-collapse text-left text-sm">
+        <div className="w-full min-w-0 shrink-0 overflow-x-auto rounded-xl border border-border">
+          <table className="w-full min-w-[52rem] table-fixed border-collapse text-left text-sm">
             <thead className="bg-panel text-xs uppercase text-muted-foreground">
               <tr>
                 <th className="p-3">User</th>
@@ -365,7 +368,16 @@ export function AdminUsers() {
                 const ownDescription = isOwn ? OWN_REASON_ID : undefined;
                 return (
                   <tr key={user.id} className="border-t border-border">
-                    <td className="truncate p-3 font-semibold">{user.username}</td>
+                    <td className="p-3 font-semibold">
+                      <Link to={`/admin/users/${encodeURIComponent(user.id)}`} className={USER_LINK}>
+                        {user.username}
+                      </Link>
+                      {isOwn && (
+                        <p id={OWN_REASON_ID} className="mt-0.5 text-xs font-normal text-muted-foreground">
+                          {OWN_ACCOUNT_REASON}
+                        </p>
+                      )}
+                    </td>
                     <td className="truncate p-3">{user.email || "—"}</td>
                     <td className="p-3">{user.enabled ? "Active" : "Locked"}</td>
                     <td className="p-3">
@@ -417,11 +429,7 @@ export function AdminUsers() {
         </div>
       )}
 
-      {hasOwnRow && (
-        <p id={OWN_REASON_ID} className="text-xs text-muted-foreground">{OWN_ACCOUNT_REASON}</p>
-      )}
-
-      <div className="flex justify-end gap-2">
+      <div className="flex shrink-0 justify-end gap-2">
         <button disabled={page === 0} onClick={() => changePage(-1)} className="rounded border border-border px-3 py-1 disabled:opacity-40">Previous</button>
         <span className="px-2 py-1 text-sm">Page {page + 1}</span>
         <button disabled={rows.length < size} onClick={() => changePage(1)} className="rounded border border-border px-3 py-1 disabled:opacity-40">Next</button>

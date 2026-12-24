@@ -89,7 +89,6 @@ function describeSaveError(error: unknown): string {
   return "Unable to save the external service.";
 }
 
-
 interface RowEditorProps {
   service: ExternalService;
   draft: ServiceDraft;
