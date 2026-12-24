@@ -2,7 +2,12 @@ import apiClient from "@/shared/api/client";
 import type { components } from "@/shared/api/v1-contract";
 
 type AdminUserDto = components["schemas"]["IdentityAdminUserDto"];
-export type CreateAdminUser = components["schemas"]["CreateIdentityAdminUserDto"];
+type ContractCreateAdminUser = components["schemas"]["CreateIdentityAdminUserDto"];
+/**
+ * The API defaults `systemAdmin` to false, so a caller may leave it out; the generated contract
+ * types the property as present because it carries that default.
+ */
+export type CreateAdminUser = Omit<ContractCreateAdminUser, "systemAdmin"> & { systemAdmin?: boolean };
 export type AdminUser = AdminUserDto;
 
 export function mapAdminUser(dto: AdminUserDto): AdminUser {

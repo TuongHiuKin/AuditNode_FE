@@ -76,7 +76,8 @@ const APP_COLUMNS: ColumnOption[] = [
 
 export function InventoryLayout() {
   const { setHeader } = useHeader();
-  const { view } = useCatalogAccess();
+  const { view, filters } = useCatalogAccess();
+  const labelFilterKey = (filters.labelIds ?? []).join(",");
   const canEditInventory = view === "mine";
   const canImport = view === "mine";
 
@@ -119,6 +120,11 @@ export function InventoryLayout() {
   useEffect(() => {
     setSelectedIds([]);
   }, [location.pathname, isSelectionMode]);
+
+  // A changed label filter changes the rows on screen, so yesterday's selection must not survive.
+  useEffect(() => {
+    setSelectedIds([]);
+  }, [labelFilterKey]);
 
   const onRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ["catalog"] });

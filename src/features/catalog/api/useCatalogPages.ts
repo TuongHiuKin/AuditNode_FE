@@ -4,27 +4,34 @@ import { catalogQueryKey, useCatalogAccess } from "@/shared/catalog/CatalogAcces
 import { registerSharedCatalogInvalidator } from "@/shared/catalog/catalogCache";
 import { fetchCatalogPage, type CatalogResource } from "@/features/catalog/api/catalogApi";
 
+/** The resources whose list endpoint accepts `labelIds`. */
+function supportsLabelFilter(resource: CatalogResource) {
+  return resource === "servers" || resource === "applications";
+}
+
+/**
+ * Pages of one catalog resource. Servers and applications follow the catalog label filter;
+ * a picker or palette that must stay unfiltered passes `ignoreLabelFilter`.
+ */
 export function useCatalogPages<T extends CatalogResource>(
   resource: T,
-  options: { ignoreOwnerFilter?: boolean; ignoreLabelFilter?: boolean } = {},
+  options: { ignoreOwnerFilter?: boolean; ignoreLabelFilter?: boolean; enabled?: boolean } = {},
 ) {
   const access = useCatalogAccess();
   const queryClient = useQueryClient();
   const effectiveFilters = {
     ownerUserId: options.ignoreOwnerFilter ? null : access.filters.ownerUserId,
-    labelKey: options.ignoreLabelFilter ? null : access.filters.labelKey,
-    labelValue: options.ignoreLabelFilter ? null : access.filters.labelValue,
+    labelIds: supportsLabelFilter(resource) && !options.ignoreLabelFilter ? (access.filters.labelIds ?? []) : [],
   };
   const key = catalogQueryKey(resource, access.principalId, access.view, effectiveFilters);
   const query = useInfiniteQuery({
     queryKey: key,
-    enabled: access.view === "mine" || access.sharedEnabled,
+    enabled: (options.enabled ?? true) && (access.view === "mine" || access.sharedEnabled),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam }) => fetchCatalogPage(resource, {
       view: access.view,
       cursor: pageParam,
-      labelKey: effectiveFilters.labelKey,
-      labelValue: effectiveFilters.labelValue,
+      labelIds: effectiveFilters.labelIds,
       ownerUserId: effectiveFilters.ownerUserId,
     }),
     getNextPageParam: (page) => page.hasNextPage ? page.nextCursor : undefined,

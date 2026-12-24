@@ -10,6 +10,7 @@ import { LabelFilterDropdown } from "@/features/catalog/components/LabelFilterDr
 import type { ApplicationResponse } from "@/shared/api/applicationTypes";
 import { useCatalogPages } from "@/features/catalog/api/useCatalogPages";
 import type { CatalogApplication } from "@/features/catalog/api/catalogApi";
+import { useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
 
 type AppRow = ApplicationResponse & CatalogApplication & {
   description?: string;
@@ -61,8 +62,9 @@ export function AppTable({
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState("");
   const [riskFilter, setRiskFilter] = useState("All");
-  const [selectedLabelKeys, setSelectedLabelKeys] = useState<string[]>([]);
   const navigate = useNavigate();
+  const { filters, setFilters } = useCatalogAccess();
+  const labelIds = filters.labelIds ?? [];
   const catalogApps = useCatalogPages("applications");
   const apps = catalogApps.items.map((app) => ({ ...app, description: app.techStack })) as AppRow[];
   const { isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = catalogApps;
@@ -81,12 +83,9 @@ export function AppTable({
         app.ownerTeam?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         app.risk?.toLowerCase().includes(searchQuery.toLowerCase());
 
-      const matchesLabels = selectedLabelKeys.length === 0 || 
-        selectedLabelKeys.some((value) => (app.labels ?? []).some((label) => label.value === value));
-
-      return matchesRisk && matchesSearch && matchesLabels;
+      return matchesRisk && matchesSearch;
     });
-  }, [apps, searchQuery, riskFilter, filterId, selectedLabelKeys]);
+  }, [apps, searchQuery, riskFilter, filterId]);
 
   const allIdsOnPage = useMemo(() => filteredApps.map((app: AppRow) => app.id!).filter(Boolean), [filteredApps]);
   const isAllSelected = allIdsOnPage.length > 0 && allIdsOnPage.every((id: string) => selectedIds.includes(id));
@@ -131,8 +130,8 @@ export function AppTable({
             
             <div className="w-full md:w-auto">
               <LabelFilterDropdown
-                selectedKeys={selectedLabelKeys}
-                onChange={setSelectedLabelKeys}
+                selectedKeys={labelIds}
+                onChange={(labelIds) => setFilters({ labelIds })}
               />
             </div>
           </>
@@ -210,7 +209,13 @@ export function AppTable({
               {filteredApps.length === 0 ? (
                 <tr>
                   <td colSpan={isSelectionMode ? 6 : 5} className="px-6 py-12 text-center text-sm text-muted-foreground italic">
-                    {searchQuery ? "No applications match your search." : "No applications found. Check your backend connection."}
+                    {catalogApps.isError
+                      ? "Could not load applications. The server may be unreachable."
+                      : labelIds.length > 0
+                        ? <span className="inline-flex items-center gap-2">No applications match these labels.
+                            <button type="button" onClick={() => setFilters({ labelIds: [] })} className="text-primary-strong underline underline-offset-2">Clear labels</button>
+                          </span>
+                        : searchQuery ? "No applications match your search." : "No applications found. Check your backend connection."}
                   </td>
                 </tr>
               ) : (

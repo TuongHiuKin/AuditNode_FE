@@ -287,7 +287,7 @@ export function useTopologyLogic() {
               environment: environment === "All" ? undefined : environment,
               datacenterId: datacenterId === "All" ? undefined : datacenterId,
               ownerUserId: ownerUserId === "all" ? undefined : ownerUserId,
-              labels,
+              labelIds: labels.length > 0 ? labels : undefined,
             },
             signal,
             catalogRequest: true,

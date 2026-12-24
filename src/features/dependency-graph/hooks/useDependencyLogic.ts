@@ -539,7 +539,7 @@ export function useDependencyLogic() {
   const fetchAndMapGraph = useCallback(async (
     env: string,
     dc: string,
-    labels: string[] = [],
+    labelIds: string[] = [],
     signal?: AbortSignal,
   ) => {
     try {
@@ -549,7 +549,7 @@ export function useDependencyLogic() {
           params: {
             environment: env === "All" ? undefined : env,
             datacenterId: dc === "All" ? undefined : dc,
-            labels: labels.length > 0 ? labels : undefined,
+            labelIds: labelIds.length > 0 ? labelIds : undefined,
             ownerUserId: filters.ownerUserId || undefined,
           },
           signal,
@@ -558,6 +558,26 @@ export function useDependencyLogic() {
         }
       );
       const data = response.data;
+      const hasLabelFilter = labelIds.length > 0;
+      // The map answers servers with their label key/value; resolve the chosen ids to those pairs
+      // so the label layout groups the same labels the filter names.
+      const resolvedLabelPairs = new Set<string>();
+      if (hasLabelFilter) {
+        try {
+          const labelsResponse = await apiClient.get<{ items?: Array<{ id: string; key: string; value: string }> }>("/api/v1/labels", {
+            params: { view, limit: 100, ownerUserId: filters.ownerUserId || undefined },
+            signal,
+            catalogRequest: true,
+            catalogView: view,
+          });
+          const labelItems = labelsResponse.data?.items ?? [];
+          for (const label of labelItems) {
+            if (labelIds.includes(label.id)) resolvedLabelPairs.add(`${label.key}=${label.value}`);
+          }
+        } catch {
+          // Grouping falls back to the ids when the label list cannot be read.
+        }
+      }
 
       const mappedNodes: Node[] = [];
       const mappedEdges: Edge[] = [];
@@ -565,7 +585,7 @@ export function useDependencyLogic() {
       let stateLoadError: string | null = null;
 
       // Restore canonical state only when inventory labels are not filtering the graph.
-      if (!labels || labels.length === 0) {
+      if (!hasLabelFilter) {
         try {
           const framesResponse = await apiClient.get<TopologyState>("/api/v1/topology/state", { signal, params: { ownerUserId: filters.ownerUserId || undefined }, catalogRequest: true, catalogView: view });
           const candidateState = framesResponse.data;
@@ -595,19 +615,21 @@ export function useDependencyLogic() {
       }
 
       const rawData = data as any;
-      if ((!labels || labels.length === 0) && rawData.nodes && Array.isArray(rawData.nodes)) {
+      if (!hasLabelFilter && rawData.nodes && Array.isArray(rawData.nodes)) {
         rawData.nodes.forEach((n: any) => mappedNodes.push(n));
         rawData.edges?.forEach((e: any) => mappedEdges.push(e));
-      } else if (labels && labels.length > 0) {
+      } else if (hasLabelFilter) {
         // ── 3-Tier Nesting Algorithm (Khi có filter theo Label) ──
         const labelGroups = new Map<string, { labelName: string; frameId: string; servers: any[] }>();
 
         data.servers?.forEach((srv: any) => {
           const matchLabel = (srv.labels || []).find((l: any) =>
-            labels.includes(l.key) ||
-            labels.includes(l.value) ||
-            labels.includes(`${l.key}:${l.value}`) ||
-            labels.includes(`${l.key}=${l.value}`)
+            (l.id !== undefined && labelIds.includes(l.id)) ||
+            labelIds.includes(l.key) ||
+            labelIds.includes(l.value) ||
+            labelIds.includes(`${l.key}:${l.value}`) ||
+            labelIds.includes(`${l.key}=${l.value}`) ||
+            resolvedLabelPairs.has(`${l.key}=${l.value}`)
           );
           if (matchLabel) {
             const groupKey = `${matchLabel.key}=${matchLabel.value}`;

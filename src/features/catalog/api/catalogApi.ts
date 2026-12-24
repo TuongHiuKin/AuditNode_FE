@@ -9,8 +9,7 @@ export interface CatalogPageRequest {
   cursor?: string | null;
   limit?: number;
   ownerUserId?: string | null;
-  labelKey?: string | null;
-  labelValue?: string | null;
+  labelIds?: string[];
 }
 
 export type CatalogResourceType<T extends CatalogResource> =
@@ -18,8 +17,27 @@ export type CatalogResourceType<T extends CatalogResource> =
   T extends "applications" ? CatalogApplication :
   T extends "datacenters" ? CatalogDatacenter : CatalogLabel;
 
+/**
+ * Serialises list parameters with repeated keys (`labelIds=a&labelIds=b`), which is the
+ * shape ASP.NET Core binds for an array query parameter.
+ */
+export function serializeCatalogParams(params: Record<string, unknown>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === "") continue;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (item !== undefined && item !== null && item !== "") search.append(key, String(item));
+      }
+    } else {
+      search.append(key, String(value));
+    }
+  }
+  return search.toString();
+}
+
 export async function fetchCatalogPage<T extends CatalogResource>(resource: T, request: CatalogPageRequest) {
-  const supportsLabelFilter = resource !== "datacenters";
+  const supportsLabelFilter = resource === "servers" || resource === "applications";
   const response = await apiClient.get<CatalogPage<CatalogResourceType<T>>>(`/api/v1/${resource}`, {
     params: {
       view: request.view,
@@ -27,10 +45,10 @@ export async function fetchCatalogPage<T extends CatalogResource>(resource: T, r
       cursor: request.cursor || undefined,
       ownerUserId: request.ownerUserId || undefined,
       ...(supportsLabelFilter ? {
-        labelKey: request.labelKey || undefined,
-        labelValue: request.labelValue || undefined,
+        labelIds: request.labelIds && request.labelIds.length > 0 ? request.labelIds : undefined,
       } : {}),
     },
+    paramsSerializer: serializeCatalogParams,
     catalogRequest: true,
     catalogView: request.view,
   });

@@ -52,7 +52,7 @@ const UniversalSearch: React.FC<UniversalSearchProps> = ({
     setIsLoading(false);
     setIsOpen(false);
     onChangeRef.current('');
-  }, [catalog.filters.labelKey, catalog.filters.labelValue, catalog.filters.ownerUserId, catalog.principalId, catalog.view]);
+  }, [catalog.filters.labelIds, catalog.filters.ownerUserId, catalog.principalId, catalog.view]);
 
   // 1. Debounce logic (500ms delay)
   useEffect(() => {
@@ -83,8 +83,6 @@ const UniversalSearch: React.FC<UniversalSearchProps> = ({
             view: catalog.view,
             limit: 25,
             ownerUserId: catalog.filters.ownerUserId || undefined,
-            labelKey: catalog.filters.labelKey || undefined,
-            labelValue: catalog.filters.labelValue || undefined,
           },
           signal: controller.signal,
           catalogRequest: true,
@@ -106,7 +104,7 @@ const UniversalSearch: React.FC<UniversalSearchProps> = ({
     }
     void fetchResults();
     return () => controller.abort();
-  }, [catalog.filters.labelKey, catalog.filters.labelValue, catalog.filters.ownerUserId, catalog.view, debouncedKeyword]);
+  }, [catalog.filters.ownerUserId, catalog.view, debouncedKeyword]);
 
   // 3. Close dropdown when clicking outside
   useEffect(() => {
