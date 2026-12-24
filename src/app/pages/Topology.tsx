@@ -4,6 +4,7 @@ import { useLocation } from "react-router";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useTopologyLogic } from "@/features/dependency-graph/hooks/useTopologyLogic";
 import { TopologyCanvas } from "@/features/dependency-graph/components/TopologyCanvas";
+import { TopologyEmptyState } from "@/features/dependency-graph/components/TopologyEmptyState";
 import { FilterBar } from "@/features/dependency-graph/components/FilterBar";
 import { DetailsPanel } from "@/features/dependency-graph/components/DetailsPanel";
 import { useHeader } from "@/app/hooks/useHeader";
@@ -16,7 +17,7 @@ import type { TopologyServerNodeData } from "@/features/dependency-graph/topolog
 function TopologyContent() {
   const {
     nodes, edges, onNodesChange, onEdgesChange,
-    onSelectionChange, onNodeDoubleClick, refetch, isLoading, selectedItem, setSelectedItem,
+    onSelectionChange, onNodeDoubleClick, refetch, isLoading, emptyState, selectedItem, setSelectedItem,
     rightPanelData, setRightPanelData,
     selectedEnv, setSelectedEnv, selectedDatacenter, setSelectedDatacenter,
     selectedLabels, setSelectedLabels,
@@ -108,6 +109,7 @@ function TopologyContent() {
               onNodeDoubleClick={onNodeDoubleClick}
               isLoading={isLoading}
             />
+            {emptyState && <TopologyEmptyState reason={emptyState} />}
           </div>
 
           {/* Details Panel - Strictly opens on double-click */}

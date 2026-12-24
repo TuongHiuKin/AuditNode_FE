@@ -4,6 +4,7 @@ import { Dropdown } from "@/shared/ui/Dropdown";
 import UniversalSearch, { SearchResultType } from "@/shared/ui/UniversalSearch";
 import { LabelFilterDropdown } from "@/features/catalog/components/LabelFilterDropdown";
 import { useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
+import { ENV_OPTIONS } from "@/shared/catalog/environments";
 
 interface FilterBarProps {
   selectedEnv: string;
@@ -18,11 +19,7 @@ interface FilterBarProps {
   showLabelPicker?: boolean;
 }
 
-const envOptions = [
-  { value: "All", label: "All" },
-  { value: "Production", label: "Production" },
-  { value: "Development", label: "Development" },
-];
+const envOptions = ENV_OPTIONS.map((env) => ({ value: env, label: env }));
 
 export function FilterBar({
   selectedEnv,
