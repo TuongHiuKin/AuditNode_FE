@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import axios from "axios";
-import { Search, Users } from "lucide-react";
+import { Plus, Search, Users, X } from "lucide-react";
 import { toast } from "sonner";
 import { useHeader } from "@/app/hooks/useHeader";
 import { useAdminUsers } from "@/features/admin-users/api/useAdminUsers";
@@ -69,9 +70,11 @@ async function refreshOwnIdentity(): Promise<void> {
 }
 
 const CELL_FIELD = "h-7 w-full min-w-0 rounded border border-border bg-background px-2";
+const DIALOG_FIELD =
+  "w-full rounded-lg border border-border bg-background p-2.5 text-sm text-foreground outline-none transition-all focus:border-primary focus:ring-1 focus:ring-primary";
 /** The username links to the page of that user and shows as a link on hover and on focus. */
 const USER_LINK =
-  "rounded-sm text-foreground hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60";
+  "block truncate rounded-sm text-foreground hover:underline focus-visible:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60";
 
 /**
  * Every action button has a fixed width and the block around them a fixed width, so the buttons
@@ -151,12 +154,143 @@ function UserRowEditor({ user, draft, saving, message, onChange, onCancel, onSav
   );
 }
 
+interface CreateUserDialogProps {
+  draft: CreateDraft;
+  error: string | null;
+  submitting: boolean;
+  usernameRef: RefObject<HTMLInputElement | null>;
+  onChange: (next: CreateDraft) => void;
+  onClose: () => void;
+  onSubmit: (event: FormEvent) => void;
+}
+
+/** The Create user form in a dialog, with the same box, colours and footer as the Register dialog. */
+function CreateUserDialog({ draft, error, submitting, usernameRef, onChange, onClose, onSubmit }: CreateUserDialogProps) {
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="create-user-title"
+        className="flex w-full max-w-[32rem] flex-col rounded-xl border border-border bg-surface shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+          }
+        }}
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-border p-5">
+          <h2 id="create-user-title" className="font-display text-xl font-bold text-foreground">Create user</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            aria-label="Close"
+            className="text-muted-foreground transition-colors hover:text-foreground focus:outline-none disabled:opacity-50"
+          >
+            <X size={24} />
+          </button>
+        </div>
+        <form className="flex flex-col" onSubmit={onSubmit}>
+          <div className="flex flex-col gap-4 p-5">
+            {error && (
+              <p role="alert" className="rounded-lg border border-danger/20 bg-danger/10 p-4 text-sm text-danger">
+                {error}
+              </p>
+            )}
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor="new-user-username" name="Username" />
+              <input
+                ref={usernameRef}
+                id="new-user-username"
+                required
+                autoComplete="off"
+                disabled={submitting}
+                value={draft.username}
+                onChange={(event) => onChange({ ...draft, username: event.target.value })}
+                className={DIALOG_FIELD}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor="new-user-email" name="Email" />
+              <input
+                id="new-user-email"
+                required
+                type="email"
+                autoComplete="off"
+                disabled={submitting}
+                value={draft.email}
+                onChange={(event) => onChange({ ...draft, email: event.target.value })}
+                className={DIALOG_FIELD}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor="new-user-password" name="Password" />
+              <input
+                id="new-user-password"
+                required
+                minLength={8}
+                type="password"
+                autoComplete="new-password"
+                disabled={submitting}
+                value={draft.password}
+                onChange={(event) => onChange({ ...draft, password: event.target.value })}
+                className={DIALOG_FIELD}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor="new-user-role" name="Role" />
+              <select
+                id="new-user-role"
+                disabled={submitting}
+                value={draft.role}
+                onChange={(event) => onChange({ ...draft, role: event.target.value as RoleChoice })}
+                className={DIALOG_FIELD}
+              >
+                <option value="user">User</option>
+                <option value="admin">Admin</option>
+              </select>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center justify-end gap-4 border-t border-border p-5">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={submitting}
+              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-48 whitespace-nowrap rounded-lg bg-primary px-5 py-2 text-sm font-medium text-primary-foreground shadow-lg shadow-primary/20 transition-colors hover:bg-primary/90 active:scale-95 disabled:opacity-50"
+            >
+              Create user
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export function AdminUsers() {
   const [input, setInput] = useState("");
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(0);
   const [draft, setDraft] = useState<CreateDraft>(EMPTY_DRAFT);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const createButtonRef = useRef<HTMLButtonElement>(null);
+  const usernameInputRef = useRef<HTMLInputElement>(null);
+  const hadCreateOpen = useRef(false);
   const { users, status, create, role, remove, size, update } = useAdminUsers(search, page);
   const { user: signedIn } = useAuth();
   const selfId = signedIn?.id ?? null;
@@ -178,6 +312,13 @@ export function AdminUsers() {
       <Users size={20} />,
     );
   }, [setHeader]);
+
+  // The focus moves to Username when the dialog opens and back to its button when it closes.
+  useEffect(() => {
+    if (createOpen) usernameInputRef.current?.focus();
+    else if (hadCreateOpen.current) createButtonRef.current?.focus();
+    hadCreateOpen.current = createOpen;
+  }, [createOpen]);
 
   const submitRow = useCallback(
     async (user: AdminUser, rowDraft: UserDraft) => {
@@ -219,6 +360,21 @@ export function AdminUsers() {
     setSearch(input.trim());
   };
 
+  const openCreate = () => {
+    if (blockedByOpenRow()) return;
+    setCreateError(null);
+    setDraft(EMPTY_DRAFT);
+    setCreateOpen(true);
+  };
+
+  /** Closing empties the form, the password included; it waits while the create is running. */
+  const closeCreate = useCallback(() => {
+    if (creating) return;
+    setCreateOpen(false);
+    setDraft(EMPTY_DRAFT);
+    setCreateError(null);
+  }, [creating]);
+
   const changePage = (delta: number) => {
     if (blockedByOpenRow()) return;
     setPage((value) => value + delta);
@@ -257,6 +413,9 @@ export function AdminUsers() {
 
   const submitCreate = async (event: FormEvent) => {
     event.preventDefault();
+    if (creating) return;
+    setCreating(true);
+    setCreateError(null);
     try {
       await create.mutateAsync({
         username: draft.username,
@@ -264,10 +423,13 @@ export function AdminUsers() {
         password: draft.password,
         systemAdmin: draft.role === "admin",
       });
+      setCreateOpen(false);
       setDraft(EMPTY_DRAFT);
       toast.success("User created.");
     } catch (error: unknown) {
-      toast.error(describeRefusal(error));
+      setCreateError(describeRefusal(error));
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -277,46 +439,43 @@ export function AdminUsers() {
 
   return (
     <div className="flex h-full min-w-0 flex-col gap-5 overflow-auto bg-background p-8">
-      <header className="shrink-0">
-        <h1 className="flex items-center gap-2 text-xl font-bold"><Users className="text-primary-strong" />User management</h1>
-        <p className="text-sm text-muted-foreground">Manage identities and system administrators.</p>
-      </header>
+      <h1 className="sr-only">User management</h1>
 
-      <div className="flex w-full min-w-0 shrink-0 flex-col gap-3 lg:flex-row lg:items-start lg:gap-4">
-        <form className="flex w-full min-w-0 gap-2 lg:w-[20rem] lg:shrink-0" onSubmit={submitSearch}>
+      <div className="flex w-full min-w-0 shrink-0 flex-wrap items-center justify-between gap-3">
+        <form className="flex w-full min-w-0 items-center gap-2 sm:w-[20rem] sm:shrink-0" onSubmit={submitSearch}>
           <label className="relative min-w-0 flex-1">
             <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
             <span className="sr-only">Search users</span>
             <input aria-label="Search users" value={input} onChange={(event) => setInput(event.target.value)} className="h-9 w-full min-w-0 rounded-lg border border-border bg-surface pl-9 pr-3 text-sm" placeholder="Username or email" />
           </label>
-          <button className="shrink-0 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">Search</button>
+          <button className="h-9 shrink-0 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground">Search</button>
         </form>
 
-        <form className="grid w-full min-w-0 gap-3 rounded-xl border border-border bg-panel p-4 sm:grid-cols-2 lg:flex-1 xl:grid-cols-4" onSubmit={submitCreate}>
-          <div className="flex min-w-0 flex-col gap-1">
-            <FieldLabel htmlFor="new-user-username" name="Username" />
-            <input id="new-user-username" required autoComplete="off" value={draft.username} onChange={(event) => setDraft({ ...draft, username: event.target.value })} className="min-w-0 rounded border border-border bg-background px-3 py-2" />
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <FieldLabel htmlFor="new-user-email" name="Email" />
-            <input id="new-user-email" required type="email" autoComplete="off" value={draft.email} onChange={(event) => setDraft({ ...draft, email: event.target.value })} className="min-w-0 rounded border border-border bg-background px-3 py-2" />
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <FieldLabel htmlFor="new-user-password" name="Password" />
-            <input id="new-user-password" required minLength={8} type="password" autoComplete="new-password" value={draft.password} onChange={(event) => setDraft({ ...draft, password: event.target.value })} className="min-w-0 rounded border border-border bg-background px-3 py-2" />
-          </div>
-          <div className="flex min-w-0 flex-col gap-1">
-            <FieldLabel htmlFor="new-user-role" name="Role" />
-            <select id="new-user-role" value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value as RoleChoice })} className="min-w-0 rounded border border-border bg-background px-3 py-2">
-              <option value="user">User</option>
-              <option value="admin">Admin</option>
-            </select>
-          </div>
-          <div className="flex items-end sm:col-span-2 xl:col-span-4">
-            <button disabled={create.isPending} className="rounded bg-primary px-3 py-2 font-semibold text-primary-foreground disabled:opacity-50">Create user</button>
-          </div>
-        </form>
+        <button
+          type="button"
+          ref={createButtonRef}
+          onClick={openCreate}
+          className="flex h-9 shrink-0 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground shadow-[0_0_24px_oklch(0.62_0.22_25/0.35)] transition-all hover:bg-primary/90 hover:shadow-[0_0_32px_oklch(0.62_0.22_25/0.5)]"
+        >
+          <Plus size={16} />
+          Create user
+        </button>
       </div>
+
+      {createOpen && (
+        <CreateUserDialog
+          draft={draft}
+          error={createError}
+          submitting={creating}
+          usernameRef={usernameInputRef}
+          onChange={(next) => {
+            setCreateError(null);
+            setDraft(next);
+          }}
+          onClose={closeCreate}
+          onSubmit={(event) => void submitCreate(event)}
+        />
+      )}
 
       {users.isPending ? (
         <p role="status">Loading users...</p>
@@ -369,7 +528,7 @@ export function AdminUsers() {
                 return (
                   <tr key={user.id} className="border-t border-border">
                     <td className="p-3 font-semibold">
-                      <Link to={`/admin/users/${encodeURIComponent(user.id)}`} className={USER_LINK}>
+                      <Link to={`/admin/users/${encodeURIComponent(user.id)}`} className={USER_LINK} title={user.username}>
                         {user.username}
                       </Link>
                       {isOwn && (
