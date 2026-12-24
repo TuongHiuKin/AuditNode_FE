@@ -1,11 +1,13 @@
 import { render, screen, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeAll, afterEach } from "vitest";
-import React from "react";
+import React, { useState } from "react";
 
 /**
  * The combobox behaviour the RED review asked for on top of `Combobox.test.tsx`: Enter without an
  * active option, Escape and Tab, the announced match count, scrolling the active option into view
- * and the loading / failed messages of the list.
+ * and the loading / failed messages of the list. The follow-up review added the text of the field
+ * after a choice: typing after one, deleting a character of the chosen name, and a value the parent
+ * changes from outside.
  */
 
 type ComboboxOption = { value: string; label: string; description?: string };
@@ -162,5 +164,61 @@ describe("Combobox behaviour", () => {
     rerenderCombobox(rerender, { options: [], errorMessage: "Could not load servers." });
     expect(screen.getByRole("status").textContent).toMatch(/could not load/i);
     expect(screen.queryByText(/no match/i)).toBeNull();
+  });
+
+  // A small stateful parent, the same shape the review used: the chosen value comes back as a
+  // prop and `""` once the field drops it, so the text after a choice is the field's own state.
+  function StatefulCombobox() {
+    expect(typeof Combobox, "src/shared/ui/Combobox.tsx must export a Combobox component").toBe("function");
+    const Component = Combobox as ComboboxComponent;
+    const [value, setValue] = useState("");
+    return <Component id="target" options={OPTIONS} value={value} onChange={setValue} />;
+  }
+
+  it("keeps the typed text in the field when another character is typed after a choice", () => {
+    render(<StatefulCombobox />);
+    const input = screen.getByRole("combobox");
+
+    fireEvent.change(input, { target: { value: "alpha" } });
+    fireEvent.click(screen.getByRole("option", { name: /alpha-web-01/ }));
+    expect((input as HTMLInputElement).value).toBe("alpha-web-01");
+
+    fireEvent.change(input, { target: { value: "alpha-web-01x" } });
+
+    expect((input as HTMLInputElement).value).toBe("alpha-web-01x");
+    expect(input).toHaveAttribute("aria-expanded", "true");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryAllByRole("option")).toHaveLength(0);
+    expect(screen.getByText(/no match/i)).toBeDefined();
+  });
+
+  it("keeps the typed text in the field when one character of the chosen name is deleted", () => {
+    render(<StatefulCombobox />);
+    const input = screen.getByRole("combobox");
+
+    fireEvent.change(input, { target: { value: "alpha" } });
+    fireEvent.click(screen.getByRole("option", { name: /alpha-web-01/ }));
+    expect((input as HTMLInputElement).value).toBe("alpha-web-01");
+
+    fireEvent.change(input, { target: { value: "alpha-web-0" } });
+
+    expect((input as HTMLInputElement).value).toBe("alpha-web-0");
+    const options = screen.getAllByRole("option");
+    expect(options).toHaveLength(1);
+    expect(options[0].textContent).toContain("alpha-web-01");
+  });
+
+  it("replaces the text when the parent changes the value from outside", () => {
+    expect(typeof Combobox, "src/shared/ui/Combobox.tsx must export a Combobox component").toBe("function");
+    const Component = Combobox as ComboboxComponent;
+    const { rerender } = render(<Component id="target" options={OPTIONS} value="a" onChange={vi.fn()} />);
+    const input = screen.getByRole("combobox");
+    expect((input as HTMLInputElement).value).toBe("alpha-web-01");
+
+    rerender(<Component id="target" options={OPTIONS} value="c" onChange={vi.fn()} />);
+    expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("gamma-db-03");
+
+    rerender(<Component id="target" options={OPTIONS} value="" onChange={vi.fn()} />);
+    expect((screen.getByRole("combobox") as HTMLInputElement).value).toBe("");
   });
 });

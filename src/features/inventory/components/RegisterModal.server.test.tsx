@@ -176,4 +176,97 @@ describe("RegisterModal server combobox", () => {
     });
     expect(screen.queryByText(/no match/i)).toBeNull();
   });
+
+  // Follow-up review: the text shown in the field and the text the modal submits must be one
+  // state, and typing after a choice must leave the typed text in the field.
+  it("keeps the typed text in the field when another character is typed after a choice", async () => {
+    renderWithProvider(<RegisterModal onClose={mockOnClose} defaultMode="app" />);
+    const field = serverCombobox();
+
+    fireEvent.change(field, { target: { value: "server-1" } });
+    fireEvent.click(await screen.findByRole("option", { name: /server-1/ }));
+    expect((field as HTMLInputElement).value).toBe("server-1");
+
+    fireEvent.change(field, { target: { value: "server-1x" } });
+
+    expect((field as HTMLInputElement).value).toBe("server-1x");
+    expect(screen.getByText(/no match/i)).toBeDefined();
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("shows the typed server text again after a tab change and back", async () => {
+    renderWithProvider(<RegisterModal onClose={mockOnClose} defaultMode="app" />);
+    const field = serverCombobox();
+
+    fireEvent.change(field, { target: { value: "server-2" } });
+    await screen.findByRole("option", { name: /server-2/ });
+
+    fireEvent.click(screen.getByText("New Server"));
+    fireEvent.click(screen.getByText("New Application"));
+
+    expect((serverCombobox() as HTMLInputElement).value).toBe("server-2");
+  });
+
+  it("deploys to the server whose name the field shows after a tab change", async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ data: {} });
+    renderWithProvider(<RegisterModal onClose={mockOnClose} defaultMode="app" />);
+    const field = serverCombobox();
+
+    fireEvent.change(field, { target: { value: "server-2" } });
+    await screen.findByRole("option", { name: /server-2/ });
+    fireEvent.click(screen.getByText("New Server"));
+    fireEvent.click(screen.getByText("New Application"));
+    expect((serverCombobox() as HTMLInputElement).value).toBe("server-2");
+
+    fillApplicationFields();
+    fireEvent.click(screen.getByText("Deploy App"));
+
+    await waitFor(() => {
+      expect(apiClient.post).toHaveBeenCalledWith("/api/v1/applications", expect.objectContaining({
+        deployment: expect.objectContaining({ serverId: "2" }),
+      }));
+    });
+  });
+
+  it("sends the server whose name the field shows after choosing another one", async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ data: {} });
+    renderWithProvider(<RegisterModal onClose={mockOnClose} defaultMode="app" />);
+    const field = serverCombobox();
+
+    fireEvent.change(field, { target: { value: "server-1" } });
+    fireEvent.click(await screen.findByRole("option", { name: /server-1/ }));
+    expect((field as HTMLInputElement).value).toBe("server-1");
+
+    fireEvent.change(field, { target: { value: "server-2" } });
+    expect((field as HTMLInputElement).value).toBe("server-2");
+
+    fillApplicationFields();
+    fireEvent.click(screen.getByText("Deploy App"));
+
+    await waitFor(() => {
+      expect(apiClient.post).toHaveBeenCalledWith("/api/v1/applications", expect.objectContaining({
+        deployment: expect.objectContaining({ serverId: "2" }),
+      }));
+    });
+  });
+
+  it("sends no deployment when the server field is cleared", async () => {
+    vi.mocked(apiClient.post).mockResolvedValue({ data: {} });
+    renderWithProvider(<RegisterModal onClose={mockOnClose} defaultMode="app" />);
+    const field = serverCombobox();
+
+    fireEvent.change(field, { target: { value: "server-1" } });
+    fireEvent.click(await screen.findByRole("option", { name: /server-1/ }));
+    fireEvent.change(field, { target: { value: "" } });
+    expect((field as HTMLInputElement).value).toBe("");
+
+    fillApplicationFields();
+    fireEvent.click(screen.getByText("Deploy App"));
+
+    await waitFor(() => {
+      expect(apiClient.post).toHaveBeenCalled();
+    });
+    const payload = vi.mocked(apiClient.post).mock.calls[0][1] as Record<string, unknown>;
+    expect(payload).not.toHaveProperty("deployment");
+  });
 });
