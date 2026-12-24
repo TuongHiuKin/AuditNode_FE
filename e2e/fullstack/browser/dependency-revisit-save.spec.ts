@@ -163,8 +163,21 @@ async function openDependencies(page: Page, owner: Owner): Promise<void> {
 async function visitInventoryAndBack(page: Page): Promise<void> {
   await page.getByRole("link", { name: "Inventory" }).first().click();
   await expect(page).toHaveURL(/\/inventory/);
+  // Wait for the Inventory page itself before the next click: a click on the sidebar link in the
+  // same tick as the URL change can land before the page transition commits and navigate nowhere.
+  await expect(page.getByRole("link", { name: "Applications", exact: true })).toBeVisible({ timeout: 20_000 });
   await page.getByRole("link", { name: "Dependencies" }).first().click();
   await expect(page.locator(".react-flow__pane").first()).toBeVisible({ timeout: 20_000 });
+}
+
+/**
+ * Waits until this visit's graph is on the canvas: the answer has arrived and been applied (the
+ * Save button is enabled only then) and the box a drag starts from is drawn and visible. A box
+ * React Flow has not measured yet is drawn hidden, and a drag then grabs nothing.
+ */
+async function waitForThisVisit(page: Page, appName: string): Promise<void> {
+  await expect(saveButton(page), "the graph of this visit is loaded").toBeEnabled({ timeout: 20_000 });
+  await expect(appNode(page, appName), `${appName} is visible on this visit`).toBeVisible({ timeout: 20_000 });
 }
 
 /** Zooms the canvas out so a drawn box has room next to the boxes the graph drew. */
@@ -306,6 +319,7 @@ test.describe("Dependency manager: revisit, draw, drop, connect, save", () => {
       await expect(appNode(page, data.source.name), `visit ${visit}: the graph is drawn again`).toBeVisible({ timeout: 15_000 });
     }
 
+    await waitForThisVisit(page, data.source.name);
     await dragHandle(page, await nodeId(page, data.source.name), await nodeId(page, data.target.name));
     await expect.poll(() => page.locator(".react-flow__edge").count(), { timeout: 10_000 }).toBe(1);
 
@@ -350,6 +364,7 @@ test.describe("Dependency manager: revisit, draw, drop, connect, save", () => {
     await ensureAppOnCanvas(page, data.source, { x: pane!.x + pane!.width * 0.45, y: pane!.y + pane!.height * 0.55 });
     await ensureAppOnCanvas(page, data.target, { x: pane!.x + pane!.width * 0.45, y: pane!.y + pane!.height * 0.78 });
 
+    await waitForThisVisit(page, data.source.name);
     await dragHandle(page, await nodeId(page, data.source.name), await nodeId(page, data.target.name));
     await expect.poll(() => page.locator(".react-flow__edge").count(), { timeout: 10_000 }).toBe(1);
 
