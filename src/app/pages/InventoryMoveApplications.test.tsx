@@ -417,7 +417,7 @@ describe("moving several applications to another server", () => {
   }
 
   function inventoryTable(): HTMLElement {
-    const table = screen.getByText("APP-001").closest("table");
+    const table = screen.getAllByText(/^(APP|BULK)-\d+$/)[0].closest("table");
     if (!table) throw new Error("the applications table is not on the page");
     return table;
   }
