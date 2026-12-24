@@ -183,7 +183,7 @@ function CreateUserDialog({ draft, error, submitting, usernameRef, onChange, onC
         role="dialog"
         aria-modal="true"
         aria-labelledby="create-user-title"
-        className="flex w-full max-w-[32rem] flex-col rounded-xl border border-border bg-surface shadow-2xl"
+        className="flex max-h-full w-full max-w-[32rem] flex-col rounded-xl border border-border bg-surface shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex shrink-0 items-center justify-between border-b border-border p-5">
@@ -198,8 +198,8 @@ function CreateUserDialog({ draft, error, submitting, usernameRef, onChange, onC
             <X size={24} />
           </button>
         </div>
-        <form className="flex flex-col" onSubmit={onSubmit}>
-          <div className="flex flex-col gap-4 p-5">
+        <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
             {error && (
               <p role="alert" className="rounded-lg border border-danger/20 bg-danger/10 p-4 text-sm text-danger">
                 {error}
