@@ -104,9 +104,17 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+/** Opens the Create user dialog from the bar above the table and returns it. */
+async function openCreate(user: ReturnType<typeof userEvent.setup>): Promise<HTMLElement> {
+  await user.click(screen.getByRole("button", { name: "Create user" }));
+  return screen.getByRole("dialog", { name: "Create user" });
+}
+
 describe("the create form", () => {
-  it("names every field with a visible label: Username, Email, Password and Role", () => {
+  it("names every field with a visible label: Username, Email, Password and Role", async () => {
+    const user = userEvent.setup();
     renderPage();
+    await openCreate(user);
 
     for (const name of ["Username", "Email", "Password", "Role"]) {
       const field = screen.getByLabelText(name) as HTMLInputElement | HTMLSelectElement;
@@ -119,8 +127,10 @@ describe("the create form", () => {
     }
   });
 
-  it("offers Role as a choice of User and Admin with User chosen by default", () => {
+  it("offers Role as a choice of User and Admin with User chosen by default", async () => {
+    const user = userEvent.setup();
     renderPage();
+    await openCreate(user);
 
     const role = screen.getByLabelText("Role") as HTMLSelectElement;
     expect(role.tagName).toBe("SELECT");
@@ -134,13 +144,14 @@ describe("the create form", () => {
   it("sends the chosen role with the new user and clears the fields only after success", async () => {
     const user = userEvent.setup();
     renderPage();
+    await openCreate(user);
 
     await user.type(screen.getByLabelText("Username"), "dave");
     await user.type(screen.getByLabelText("Email"), "dave@example.test");
     await user.type(screen.getByLabelText("Password"), "Secret123!");
     const role = screen.getByLabelText("Role") as HTMLSelectElement;
     await user.selectOptions(role, within(role).getByRole("option", { name: "Admin" }));
-    await user.click(screen.getByRole("button", { name: /^create user$/i }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^create user$/i }));
 
     await waitFor(() => expect(calls.create).toHaveBeenCalledTimes(1));
     expect(calls.create).toHaveBeenCalledWith({
@@ -150,7 +161,9 @@ describe("the create form", () => {
       systemAdmin: true,
     });
 
-    await waitFor(() => expect(screen.getByLabelText("Username")).toHaveValue(""));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await openCreate(user);
+    expect(screen.getByLabelText("Username")).toHaveValue("");
     expect(screen.getByLabelText("Email")).toHaveValue("");
     expect(screen.getByLabelText("Password")).toHaveValue("");
   });
@@ -158,11 +171,12 @@ describe("the create form", () => {
   it("sends systemAdmin false when Role is left at User", async () => {
     const user = userEvent.setup();
     renderPage();
+    await openCreate(user);
 
     await user.type(screen.getByLabelText("Username"), "dave");
     await user.type(screen.getByLabelText("Email"), "dave@example.test");
     await user.type(screen.getByLabelText("Password"), "Secret123!");
-    await user.click(screen.getByRole("button", { name: /^create user$/i }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^create user$/i }));
 
     await waitFor(() => expect(calls.create).toHaveBeenCalledTimes(1));
     expect(calls.create).toHaveBeenCalledWith({
@@ -177,13 +191,14 @@ describe("the create form", () => {
     calls.create.mockRejectedValueOnce(refused(409, "identity_exists"));
     const user = userEvent.setup();
     renderPage();
+    await openCreate(user);
 
     await user.type(screen.getByLabelText("Username"), "dave");
     await user.type(screen.getByLabelText("Email"), "dave@example.test");
     await user.type(screen.getByLabelText("Password"), "Secret123!");
-    await user.click(screen.getByRole("button", { name: /^create user$/i }));
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /^create user$/i }));
 
-    await waitFor(() => expect(vi.mocked(toast.error)).toHaveBeenCalledWith(IDENTITY_EXISTS));
+    expect(await within(screen.getByRole("dialog")).findByRole("alert")).toHaveTextContent(IDENTITY_EXISTS);
     expect(screen.getByLabelText("Username")).toHaveValue("dave");
     expect(screen.getByLabelText("Email")).toHaveValue("dave@example.test");
     expect(screen.getByLabelText("Password")).toHaveValue("Secret123!");

@@ -16,25 +16,35 @@ test.describe.serial('System administration critical journey', () => {
     await page.getByRole('link', { name: 'Users', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'User management' })).toBeVisible();
 
-    await page.getByLabel('Username', { exact: true }).fill(username);
-    await page.getByLabel('Email', { exact: true }).fill(`${username}@example.test`);
-    await page.getByLabel('Password', { exact: true }).fill(`T3st-${suffix}!`);
+    const openCreate = page.locator('main').getByRole('button', { name: 'Create user', exact: true });
+    const dialog = page.getByRole('dialog', { name: 'Create user' });
+
+    await openCreate.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel('Username', { exact: true }).fill(username);
+    await dialog.getByLabel('Email', { exact: true }).fill(`${username}@example.test`);
+    await dialog.getByLabel('Password', { exact: true }).fill(`T3st-${suffix}!`);
     const createdResponse = page.waitForResponse(response => response.request().method() === 'POST'
       && new URL(response.url()).pathname === '/api/v1/admin/users');
-    await page.getByRole('button', { name: 'Create user' }).click();
+    await dialog.getByRole('button', { name: 'Create user', exact: true }).click();
     expect((await createdResponse).status()).toBe(201);
+    await expect(dialog).toBeHidden();
 
     let row = await searchFor(page, username);
     await expect(row).toBeVisible();
     await expect(row).toContainText('Active');
 
-    await page.getByLabel('Username', { exact: true }).fill(username);
-    await page.getByLabel('Email', { exact: true }).fill(`${username}@example.test`);
-    await page.getByLabel('Password', { exact: true }).fill(`T3st-${suffix}!`);
+    await openCreate.click();
+    await expect(dialog).toBeVisible();
+    await dialog.getByLabel('Username', { exact: true }).fill(username);
+    await dialog.getByLabel('Email', { exact: true }).fill(`${username}@example.test`);
+    await dialog.getByLabel('Password', { exact: true }).fill(`T3st-${suffix}!`);
     const conflictResponse = page.waitForResponse(response => response.request().method() === 'POST'
       && new URL(response.url()).pathname === '/api/v1/admin/users');
-    await page.getByRole('button', { name: 'Create user' }).click();
+    await dialog.getByRole('button', { name: 'Create user', exact: true }).click();
     expect((await conflictResponse).status()).toBe(409);
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toBeHidden();
 
     page.once('dialog', dialog => dialog.accept());
     await row.getByRole('button', { name: 'Make admin', exact: true }).click();

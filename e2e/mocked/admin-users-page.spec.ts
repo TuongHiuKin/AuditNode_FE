@@ -1,9 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 
 /**
- * The User management page at 1440x900 and 390x844 with the API mocked: the create form sits to
- * the right of the search box, every row's action buttons line up in straight columns under a
- * centred header, and on a phone the two boxes stack without the page scrolling sideways.
+ * The User management page at 1440x900 and 390x844 with the API mocked: the search box and the
+ * Create user button share one bar above the table, every row's action buttons line up in straight
+ * columns under a centred header, and on a phone the bar fits without the page scrolling sideways.
  * jsdom has no layout, so these boxes can only be measured in a real browser.
  */
 
@@ -93,33 +93,38 @@ async function searchBox(page: Page) {
   return box!;
 }
 
-/** The layout box of the create form, found by the field it is the only one to label that way. */
-async function createFormBox(page: Page) {
-  const username = page.getByLabel("Username", { exact: true });
-  await expect(username, "the create form has no field labelled Username").toHaveCount(1);
-  const form = page.locator("main form").filter({ has: username });
-  await expect(form, "the field labelled Username is not inside a form").toHaveCount(1);
-  const box = await form.boundingBox();
-  expect(box, "the create form has no layout box").not.toBeNull();
+/** The layout box of the Create user button in the bar above the table. */
+async function createButtonBox(page: Page) {
+  const button = page.locator("main").getByRole("button", { name: "Create user", exact: true });
+  await expect(button, "the bar above the table has no Create user button").toHaveCount(1);
+  const box = await button.boundingBox();
+  expect(box, "the Create user button has no layout box").not.toBeNull();
   return box!;
 }
 
-test("the create form sits to the right of the search box in the same row at 1440 px", async ({ page }) => {
+test("the search box and the Create user button share one bar at 1440 px", async ({ page }) => {
   await openAdminUsers(page);
 
   const search = await searchBox(page);
-  const form = await createFormBox(page);
+  const button = await createButtonBox(page);
+
+  expect(search.height, `the search box is ${search.height.toFixed(1)} px high`).toBeCloseTo(36, 0);
+  expect(button.height, `the Create user button is ${button.height.toFixed(1)} px high`).toBeCloseTo(36, 0);
+  expect(
+    Math.abs(search.y + search.height / 2 - (button.y + button.height / 2)),
+    `the search box centre is at y=${(search.y + search.height / 2).toFixed(1)}, the Create user button centre at y=${(button.y + button.height / 2).toFixed(1)}`,
+  ).toBeLessThanOrEqual(0.5);
 
   expect(
-    form.x,
-    `the create form starts at x=${form.x.toFixed(1)}, the search box ends at x=${(search.x + search.width).toFixed(1)}`,
+    button.x,
+    `the Create user button starts at x=${button.x.toFixed(1)}, the search box ends at x=${(search.x + search.width).toFixed(1)}`,
   ).toBeGreaterThanOrEqual(search.x + search.width);
-
-  const overlap = Math.min(search.y + search.height, form.y + form.height) - Math.max(search.y, form.y);
+  const tableBox = await page.locator("main table").first().boundingBox();
+  expect(tableBox, "the table has no layout box").not.toBeNull();
   expect(
-    overlap,
-    `the search box spans y=${search.y.toFixed(1)}..${(search.y + search.height).toFixed(1)}, the create form y=${form.y.toFixed(1)}..${(form.y + form.height).toFixed(1)}`,
-  ).toBeGreaterThanOrEqual(Math.min(search.height, form.height) / 2);
+    Math.abs(button.x + button.width - (tableBox!.x + tableBox!.width)),
+    `the Create user button ends at x=${(button.x + button.width).toFixed(1)}, the table ends at x=${(tableBox!.x + tableBox!.width).toFixed(1)}`,
+  ).toBeLessThanOrEqual(1);
 });
 
 test("every row's action buttons line up in straight columns under a centred header", async ({ page }) => {
@@ -179,17 +184,19 @@ test("every row's action buttons line up in straight columns under a centred hea
   ).toBeLessThanOrEqual(2);
 });
 
-test("at 390 px the create form sits below the search box and the page does not scroll sideways", async ({
-  page,
-}) => {
+test("at 390 px the bar fits the page and the page does not scroll sideways", async ({ page }) => {
   await openAdminUsers(page, PHONE);
 
   const search = await searchBox(page);
-  const form = await createFormBox(page);
+  const button = await createButtonBox(page);
   expect(
-    form.y,
-    `the create form starts at y=${form.y.toFixed(1)}, the search box ends at y=${(search.y + search.height).toFixed(1)}`,
-  ).toBeGreaterThanOrEqual(search.y + search.height);
+    search.x + search.width,
+    `the search box ends at x=${(search.x + search.width).toFixed(1)} in a ${PHONE.width} px viewport`,
+  ).toBeLessThanOrEqual(PHONE.width);
+  expect(
+    button.x + button.width,
+    `the Create user button ends at x=${(button.x + button.width).toFixed(1)} in a ${PHONE.width} px viewport`,
+  ).toBeLessThanOrEqual(PHONE.width);
 
   const widths = await page.evaluate(() => ({
     document: document.documentElement.scrollWidth,

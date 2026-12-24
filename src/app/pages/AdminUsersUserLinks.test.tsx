@@ -75,6 +75,11 @@ describe("the link to one user", () => {
       expect(link.className, `the link of ${user.username} is not shown as a link on focus`).toContain(
         "focus-visible:underline",
       );
+      expect(link.className, `the link of ${user.username} does not truncate a long name`).toContain("truncate");
+      expect(link.className, `the link of ${user.username} is not a block that can truncate`).toContain("block");
+      expect(link.getAttribute("title"), `the link of ${user.username} does not carry the full name`).toBe(
+        user.username,
+      );
       expect(within(row).getAllByRole("button")).toHaveLength(4);
     });
   });
