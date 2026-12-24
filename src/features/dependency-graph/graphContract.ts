@@ -985,6 +985,39 @@ function keepCanvasPlacement(loaded: Node, canvas: Node): Node {
 }
 
 /**
+ * The fixed size a node carries itself: `width`/`height`, then its `style`, then the size a server
+ * box keeps in its data. A node without one (an application, an external service) is drawn at the
+ * size it is measured at.
+ */
+function fixedNodeSize(node: Node): { width: number | null; height: number | null } {
+  const read = (value: unknown): number | null => {
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    if (typeof value === "string" && value.trim() !== "" && Number.isFinite(Number(value))) return Number(value);
+    return null;
+  };
+  const style = node.style as Record<string, unknown> | undefined;
+  const data = node.data as Record<string, unknown> | undefined;
+  return {
+    width: read(node.width) ?? read(style?.width) ?? read(data?.width),
+    height: read(node.height) ?? read(style?.height) ?? read(data?.height),
+  };
+}
+
+/**
+ * A loaded node keeps the size React Flow measured for the canvas node with the same id. Without
+ * it the node is drawn hidden until it is measured again, and the applications inside it sit at
+ * the wrong place meanwhile. A loaded box with another fixed size (a server box that grew) keeps
+ * no measured size, so a stale size cannot win over the new one.
+ */
+function keepMeasuredSize(loaded: Node, canvasNode: Node | undefined): Node {
+  if (!canvasNode?.measured) return loaded;
+  const loadedSize = fixedNodeSize(loaded);
+  const canvasSize = fixedNodeSize(canvasNode);
+  if (loadedSize.width !== canvasSize.width || loadedSize.height !== canvasSize.height) return loaded;
+  return { ...loaded, measured: canvasNode.measured };
+}
+
+/**
  * Puts the user's unsaved additions back on a freshly reloaded graph.
  *
  * An addition is a node or an edge the canvas has and the last loaded or saved graph does not.
@@ -1039,17 +1072,19 @@ export function mergeUnsavedAdditions(input: {
 
   const loadedNodes: Node[] = [];
   for (const node of loaded.nodes) {
+    const canvasNode = canvasNodeById.get(node.id);
+    // A box that is already drawn stays drawn: the loaded node brings the canvas measured size.
+    const withMeasured = keepMeasuredSize(node, canvasNode);
     if (!sameVersion) {
-      loadedNodes.push(node);
+      loadedNodes.push(withMeasured);
       continue;
     }
-    const canvasNode = canvasNodeById.get(node.id);
     if (!canvasNode) {
       // Deleted on the canvas since the baseline: stays deleted while nobody else changed the graph.
-      if (!baselineNodeIds.has(node.id)) loadedNodes.push(node);
+      if (!baselineNodeIds.has(node.id)) loadedNodes.push(withMeasured);
       continue;
     }
-    loadedNodes.push(baselineNodeIds.has(node.id) ? keepCanvasPlacement(node, canvasNode) : node);
+    loadedNodes.push(baselineNodeIds.has(node.id) ? keepCanvasPlacement(withMeasured, canvasNode) : withMeasured);
   }
 
   const nodes = [...loadedNodes, ...nodeAdditions.filter((node) => keptNodeIds.has(node.id))];
