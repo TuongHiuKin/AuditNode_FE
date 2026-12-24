@@ -12,7 +12,13 @@ import { describe, expect, it } from "vitest";
  * `e2e/mockedServerPort.ts` is the contract: `mockedServerPort(worktreePath)` answers the port the
  * mocked project uses for that worktree, and `playwright.config.ts` wires it to the dev server.
  */
-type PortModule = { mockedServerPort?: (worktreePath: string) => number };
+type PortModule = {
+  mockedServerPort?: (worktreePath: string) => number;
+  mockedServerSettings?: (
+    worktreePath: string,
+    env: Record<string, string | undefined>,
+  ) => { baseURL: string; reuseExistingServer?: boolean };
+};
 
 async function loadPortModule(): Promise<PortModule> {
   // A plain specifier would stop the whole file from loading while the module is missing, and
@@ -29,7 +35,8 @@ const PLAIN_CHECKOUT = "D:/work/AuditNode.Frontend";
 /**
  * Reads what Playwright reads: the config is a TypeScript module whose own `import.meta.url` is
  * only a file URL under plain node, so it is evaluated in a node process started from this
- * worktree.
+ * worktree. The child runs without the settings that point a run at a stack and without a slot
+ * file, so the answer is about this contract and not about a stack that happens to be up.
  */
 function loadPlaywrightConfig(): { baseURL: string; reuseExistingServer?: boolean } {
   const configUrl = pathToFileURL(path.resolve(process.cwd(), "playwright.config.ts")).href;
@@ -42,9 +49,13 @@ function loadPlaywrightConfig(): { baseURL: string; reuseExistingServer?: boolea
     "}));",
   ].join("\n");
 
+  const env: Record<string, string | undefined> = { ...process.env, E2E_IGNORE_SLOT: "1" };
+  for (const name of ["E2E_FRONTEND_URL", "E2E_EXTERNAL_STACK", "E2E_SKIP_WEBSERVER"]) delete env[name];
+
   const printed = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
     cwd: process.cwd(),
     encoding: "utf8",
+    env,
   });
   return JSON.parse(printed) as { baseURL: string; reuseExistingServer?: boolean };
 }
@@ -91,10 +102,22 @@ describe("mocked Playwright project: its own server per task folder", () => {
     }
 
     const expected = mockedServerPort(process.cwd());
-    expect(expected, "this test only says something about the wiring inside a task folder").not.toBe(5173);
-
     const loaded = loadPlaywrightConfig();
     expect(new URL(loaded.baseURL).port, `baseURL ${loaded.baseURL}`).toBe(String(expected));
     expect(loaded.reuseExistingServer, "reuseExistingServer").toBe(false);
+  });
+
+  it("gives a task folder its own base URL and never reuses a running server", async () => {
+    const { mockedServerPort, mockedServerSettings } = await loadPortModule();
+    if (typeof mockedServerPort !== "function" || typeof mockedServerSettings !== "function") {
+      throw new Error("mockedServerSettings(worktreePath, env) is not exported yet");
+    }
+
+    const port = mockedServerPort(TASK_A);
+    expect(port, "a task folder's port").not.toBe(5173);
+
+    const settings = mockedServerSettings(TASK_A, {});
+    expect(new URL(settings.baseURL).port, `baseURL ${settings.baseURL}`).toBe(String(port));
+    expect(settings.reuseExistingServer, "reuseExistingServer").toBe(false);
   });
 });
