@@ -15,7 +15,13 @@ export interface ComboboxProps {
   value: string;
   onChange: (value: string) => void;
   options: ComboboxOption[];
-  /** Called with the text in the field whenever the user types. */
+  /**
+   * When given, the field shows this text and the parent owns it; every change of the text is
+   * reported through `onInputChange`, so typing that is not a choice can be shown again after the
+   * field is mounted a second time.
+   */
+  inputValue?: string;
+  /** Called with the text in the field whenever it changes: typed, chosen or replaced. */
   onInputChange?: (text: string) => void;
   placeholder?: string;
   invalid?: boolean;
@@ -48,6 +54,7 @@ export function Combobox({
   value,
   onChange,
   options,
+  inputValue,
   onInputChange,
   placeholder,
   invalid = false,
@@ -64,17 +71,34 @@ export function Combobox({
   const optionRefs = useRef<(HTMLLIElement | null)[]>([]);
 
   const selected = options.find((option) => option.value === value);
-  const [text, setText] = useState(selected?.label ?? "");
+  const textControlled = inputValue !== undefined;
+  const [ownText, setOwnText] = useState(selected?.label ?? "");
+  const text = textControlled ? inputValue : ownText;
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const lastValue = useRef(value);
+  // The field asked the parent to drop its choice while the user keeps typing: the `value` that
+  // comes back empty must not wipe the text that is being typed.
+  const selfCleared = useRef(false);
+
+  const showText = (next: string) => {
+    if (!textControlled) setOwnText(next);
+    onInputChange?.(next);
+  };
 
   // A choice made outside the field (or cleared by the parent) replaces the shown text.
   useEffect(() => {
     if (lastValue.current === value) return;
     lastValue.current = value;
-    setText(options.find((option) => option.value === value)?.label ?? "");
-  }, [value, options]);
+    if (selfCleared.current && value === "") {
+      selfCleared.current = false;
+      return;
+    }
+    selfCleared.current = false;
+    const next = options.find((option) => option.value === value)?.label ?? "";
+    if (textControlled) onInputChange?.(next);
+    else setOwnText(next);
+  }, [value, options, textControlled, onInputChange]);
 
   useEffect(() => {
     if (!open) return;
@@ -105,18 +129,21 @@ export function Combobox({
         : `${results.length} ${results.length === 1 ? "match" : "matches"} available`;
 
   const selectOption = (option: ComboboxOption) => {
-    setText(option.label);
+    showText(option.label);
     setOpen(false);
     setActiveIndex(-1);
+    selfCleared.current = false;
     onChange(option.value);
   };
 
   const handleTextChange = (next: string) => {
-    setText(next);
+    showText(next);
     setOpen(true);
     setActiveIndex(-1);
-    onInputChange?.(next);
-    if (value && next !== selected?.label) onChange("");
+    if (value && next !== selected?.label) {
+      selfCleared.current = true;
+      onChange("");
+    }
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {

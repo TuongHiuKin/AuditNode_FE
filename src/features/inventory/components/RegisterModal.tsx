@@ -403,6 +403,7 @@ export function RegisterModal({ onClose, onSuccess, servers = [], defaultMode = 
                       id="serverId"
                       inputClassName={inputCls}
                       value={appData.serverId}
+                      inputValue={serverQuery}
                       options={serverOptions}
                       loading={serversState === "loading"}
                       loadingMessage="Loading servers…"
