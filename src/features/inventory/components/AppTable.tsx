@@ -95,6 +95,11 @@ export function AppTable({
   const queryClient = useQueryClient();
   const { view, filters, setFilters } = useCatalogAccess();
   const labelIds = filters.labelIds ?? [];
+  const ownerFilter = filters.ownerUserId ?? null;
+  /** The label choice a list answer belongs to; a changed one is a filter of the page. */
+  const labelChoice = [...labelIds].sort().join(",");
+  /** The view, shared owner and label choice the open row was opened under. */
+  const [openedFor, setOpenedFor] = useState<{ id: string; view: string; owner: string | null; labels: string } | null>(null);
   const catalogApps = useCatalogPages("applications");
   const apps = catalogApps.items.map((app) => ({ ...app, description: app.techStack })) as AppRow[];
   const { isLoading, isFetching, isError: isLoadError, hasNextPage, fetchNextPage, isFetchingNextPage } = catalogApps;
@@ -133,6 +138,10 @@ export function AppTable({
   const startRowEdit = (app: AppRow) => {
     setNotice(null);
     open(app, { commit: submitRow, describeError: describeRowSaveError });
+    // The hook keeps a changed row where it is; the remembered filter only moves with the row.
+    if (!editor?.saving && (!editor || editor.row.id === app.id || !dirty)) {
+      setOpenedFor({ id: app.id ?? "", view, owner: ownerFilter, labels: labelChoice });
+    }
   };
 
   /** A typed character clears the notice a list action raised over the open row. */
@@ -216,19 +225,31 @@ export function AppTable({
   const rowMessage = message ?? notice;
   const openRowId = editor?.row.id ?? null;
   const openRowListed = openRowId !== null && filteredApps.some((app) => app.id === openRowId);
+  /**
+   * The list is answering for the view, the shared owner and the label choice the row was opened
+   * under. An owner filter the view cleared (the owner no longer shares anything) counts as the
+   * one the row opened under, because its option is gone from the selector.
+   */
+  const sameFilter = editor !== null && editor.row.id !== undefined && openedFor !== null
+    && openedFor.id === editor.row.id && openedFor.view === view && openedFor.labels === labelChoice
+    && (ownerFilter === openedFor.owner || ownerFilter === null);
+  /** The list is answering for another view, owner or label choice than the row was opened under. */
+  const otherFilterAnswer = editor !== null && editor.row.id !== undefined && openedFor !== null
+    && openedFor.id === editor.row.id && !sameFilter;
   /** The record is still among the loaded pages, whether or not a filter of the page shows it. */
   const openRowLoaded = openRowId !== null && apps.some((app: AppRow) => app.id === openRowId);
   /** A finished reload of the list that did not fail; only then does a missing record close the row. */
   const listSettled = !isLoading && !isFetching && !isLoadError;
 
-  // A finished reload that no longer returns the open record closes its row; a filter of the page
-  // and a reload still running or failed keep it open. A changed row says it was not saved.
+  // A finished reload for the same view, owner and labels that no longer returns the open record
+  // closes its row; another filter choice, or a reload still running or failed, keeps it open.
+  // A changed row says it was not saved.
   useEffect(() => {
     if (!editor || editor.saving) return;
-    if (!listSettled || openRowLoaded) return;
+    if (!sameFilter || !listSettled || openRowLoaded) return;
     if (dirty) toast.error(APP_GONE_NOTICE);
     cancel();
-  }, [editor, listSettled, openRowLoaded, dirty, cancel]);
+  }, [editor, sameFilter, listSettled, openRowLoaded, dirty, cancel]);
 
   const editorProps = (open: RowEditor<AppRow, AppDraft>) => ({
     app: open.latest,
@@ -369,9 +390,10 @@ export function AppTable({
                 </tr>
               ) : (
                 <>
-                  {/* An open row stays on screen while a filter hides it, and until a finished
-                      reload says the record is gone. */}
-                  {editor && !openRowListed && (openRowLoaded || !listSettled) && (
+                  {/* An open row stays on screen while a filter hides it and while the list answers
+                      for another view, owner or label choice, and until a finished reload for the
+                      filter it was opened under says the record is gone. */}
+                  {editor && !openRowListed && (otherFilterAnswer || openRowLoaded || !listSettled) && (
                     <AppRowEditor key={editor.row.id} {...editorProps(editor)} />
                   )}
                   {filteredApps.map((app: AppRow) =>

@@ -7,6 +7,7 @@ import type { AxiosRequestConfig } from "axios";
 import { toast } from "sonner";
 import { ServerTable } from "@/features/inventory/components/ServerTable";
 import { AppTable } from "@/features/inventory/components/AppTable";
+import { CatalogAccessProvider, useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
 import {
   APP_GONE_NOTICE,
   SERVER_GONE_NOTICE,
@@ -38,7 +39,8 @@ vi.mock("@/shared/api/client", () => ({
  * saving state until the new list is there, a reload that fails after a save that worked closes
  * the row, a finished reload that no longer returns the open record closes its row and says so
  * when the row had changes, a filter of the page and a reload still running or failed keep the
- * row open, and a record that only moved to another page is not lost.
+ * row open, a record that only moved to another page is not lost, and a label choice the row was
+ * not opened under is a filter of the page rather than a loss.
  */
 
 const OWNER = {
@@ -133,6 +135,17 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+/** Changes the shared-owner filter the way the header's owner selector does. */
+function OwnerFilterProbe() {
+  const { setFilters } = useCatalogAccess();
+  return (
+    <>
+      <button type="button" onClick={() => setFilters({ ownerUserId: "owner-b" })}>shared owner b</button>
+      <button type="button" onClick={() => setFilters({ ownerUserId: null })}>shared owner cleared</button>
+    </>
+  );
+}
+
 const createTestQueryClient = () => new QueryClient({
   defaultOptions: { queries: { retry: false } },
 });
@@ -140,6 +153,8 @@ const createTestQueryClient = () => new QueryClient({
 describe("inventory row editing while the list reloads", () => {
   let serverPages: Record<string, Page<AnyRow>> = {};
   let appPages: Record<string, Page<AnyApp>> = {};
+  let serverLabelPages: Record<string, Page<AnyRow>> = {};
+  let appLabelPages: Record<string, Page<AnyApp>> = {};
   let heldServers: ReturnType<typeof deferred> | null = null;
   let heldApps: ReturnType<typeof deferred> | null = null;
   let failServers = false;
@@ -148,26 +163,31 @@ describe("inventory row editing while the list reloads", () => {
   let appGets = 0;
   let onEditClick = vi.fn();
 
+  const labelFixture = [{ id: "lbl-core", key: "tier", value: "core", kind: "business", isProtected: false }];
+
   const mockCatalog = () => {
     vi.mocked(apiClient.get).mockImplementation(
       async (url: string, config?: AxiosRequestConfig) => {
         const cursor = (config?.params as { cursor?: string } | undefined)?.cursor ?? "";
+        const labelIds = (config?.params as { labelIds?: string[] } | undefined)?.labelIds ?? [];
         if (url === "/api/v1/datacenters") {
           return {
             data: page([{ id: "dc-hanoi", name: "Hanoi DC" }, { id: "dc-saigon", name: "Saigon DC" }]),
           };
         }
-        if (url === "/api/v1/labels") return { data: page([]) };
+        if (url === "/api/v1/labels") return { data: page(labelFixture) };
         if (url === "/api/v1/servers") {
           serverGets += 1;
           if (heldServers) await heldServers.promise;
           if (failServers) throw new Error("list unavailable");
+          if (labelIds.length > 0) return { data: serverLabelPages[labelIds.join(",")] ?? page([]) };
           return { data: serverPages[cursor] ?? page([]) };
         }
         if (url === "/api/v1/applications") {
           appGets += 1;
           if (heldApps) await heldApps.promise;
           if (failApps) throw new Error("list unavailable");
+          if (labelIds.length > 0) return { data: appLabelPages[labelIds.join(",")] ?? page([]) };
           return { data: appPages[cursor] ?? page([]) };
         }
         return { data: page([]) };
@@ -180,6 +200,9 @@ describe("inventory row editing while the list reloads", () => {
     localStorage.clear();
     serverPages = { "": page([{ ...hanoi }, { ...saigon }]) };
     appPages = { "": page([{ ...checkout }, { ...reporting }]) };
+    // Choosing the only label the row does not carry hides the record on the server as well.
+    serverLabelPages = { "lbl-core": page([{ ...saigon }]) };
+    appLabelPages = { "lbl-core": page([{ ...reporting }]) };
     heldServers = null;
     heldApps = null;
     failServers = false;
@@ -231,6 +254,72 @@ describe("inventory row editing while the list reloads", () => {
             onClearFilter={vi.fn()}
             toolbarEl={toolbarEl}
           />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return { queryClient };
+  };
+
+  /** Puts the table under the real catalog access so a label choice changes the list request. */
+  const renderServersWithFilters = () => {
+    const toolbarEl = mountToolbar();
+    const queryClient = createTestQueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <CatalogAccessProvider principalId="user-1">
+            <ServerTable
+              onEditClick={onEditClick}
+              onMigrateClick={vi.fn()}
+              onDeleteClick={vi.fn()}
+              onSelectResult={vi.fn()}
+              onClearFilter={vi.fn()}
+              toolbarEl={toolbarEl}
+            />
+          </CatalogAccessProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return { queryClient };
+  };
+
+  const renderAppsWithFilters = () => {
+    const toolbarEl = mountToolbar();
+    const queryClient = createTestQueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <CatalogAccessProvider principalId="user-1">
+            <AppTable
+              onEditClick={onEditClick}
+              onMigrateClick={vi.fn()}
+              onDeleteClick={vi.fn()}
+              onSelectResult={vi.fn()}
+              onClearFilter={vi.fn()}
+              toolbarEl={toolbarEl}
+            />
+          </CatalogAccessProvider>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return { queryClient };
+  };
+
+  const renderServersUnderSharedOwner = () => {
+    const queryClient = createTestQueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <CatalogAccessProvider principalId="user-1" initialView="shared" initialFilters={{ ownerUserId: "owner-a", labelIds: [] }}>
+            <OwnerFilterProbe />
+            <ServerTable
+              onEditClick={onEditClick}
+              onMigrateClick={vi.fn()}
+              onDeleteClick={vi.fn()}
+              onSelectResult={vi.fn()}
+              onClearFilter={vi.fn()}
+            />
+          </CatalogAccessProvider>
         </MemoryRouter>
       </QueryClientProvider>,
     );
@@ -430,6 +519,62 @@ describe("inventory row editing while the list reloads", () => {
       expect(within(editingRow()).getByLabelText(/hostname/i)).toHaveValue("hanoi-web-01-2");
       expect(toast.error).not.toHaveBeenCalled();
     });
+
+    it("keeps a changed row while a label filter hides it and closes it when the record is gone from an answer to the same filter", async () => {
+      const user = userEvent.setup();
+      const { queryClient } = renderServersWithFilters();
+      await waitFor(() => expect(screen.getByText("hanoi-web-01")).toBeDefined());
+
+      await openServerEdit(user);
+      await user.type(within(editingRow()).getByLabelText(/hostname/i), "-2");
+
+      fireEvent.click(screen.getByRole("button", { name: /Labels/ }));
+      fireEvent.click(screen.getByRole("button", { name: /core/i }));
+
+      // The answer for the chosen label no longer holds the row: it is a filter, not a loss.
+      await waitFor(() => expect(within(editingRow()).getByRole("button", { name: "Save" })).toBeVisible());
+      expect(screen.queryByText("saigon-web-01")).toBeDefined();
+      expect(screen.queryByText("Ubuntu 22.04")).toBeNull();
+      expect(within(editingRow()).getByLabelText(/hostname/i)).toHaveValue("hanoi-web-01-2");
+      expect(toast.error).not.toHaveBeenCalled();
+
+      // Clearing the label brings back the answer the row was opened under; the row is still there.
+      fireEvent.click(screen.getByRole("button", { name: /core/i }));
+      await waitFor(() => expect(serverGets).toBeGreaterThanOrEqual(3));
+      expect(within(editingRow()).getByRole("button", { name: "Save" })).toBeVisible();
+      expect(within(editingRow()).getByLabelText(/hostname/i)).toHaveValue("hanoi-web-01-2");
+      expect(toast.error).not.toHaveBeenCalled();
+
+      serverPages = { "": page([{ ...saigon }]) };
+      await reload(queryClient);
+
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+      expect(toast.error).toHaveBeenCalledWith(SERVER_GONE_NOTICE);
+    });
+
+    it("keeps a changed row when another shared owner filter hides it and closes it once the owner filter is cleared and the record is gone", async () => {
+      const user = userEvent.setup();
+      const { queryClient } = renderServersUnderSharedOwner();
+      await waitFor(() => expect(screen.getByText("hanoi-web-01")).toBeDefined());
+
+      await openServerEdit(user);
+      await user.type(within(editingRow()).getByLabelText(/hostname/i), "-2");
+
+      serverPages = { "": page([{ ...saigon }]) };
+      fireEvent.click(screen.getByRole("button", { name: "shared owner b" }));
+      await waitFor(() => expect(serverGets).toBeGreaterThanOrEqual(2));
+      await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+
+      expect(within(editingRow()).getByRole("button", { name: "Save" })).toBeVisible();
+      expect(within(editingRow()).getByLabelText(/hostname/i)).toHaveValue("hanoi-web-01-2");
+      expect(toast.error).not.toHaveBeenCalled();
+
+      // The share is gone, so the owner selector falls back to no owner; the row closes now.
+      fireEvent.click(screen.getByRole("button", { name: "shared owner cleared" }));
+      await waitFor(() => expect(screen.getByText("saigon-web-01")).toBeVisible());
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+      expect(toast.error).toHaveBeenCalledWith(SERVER_GONE_NOTICE);
+    });
   });
 
   describe("an application row", () => {
@@ -599,6 +744,38 @@ describe("inventory row editing while the list reloads", () => {
       expect(within(editingRow()).getByRole("button", { name: "Save" })).toBeVisible();
       expect(within(editingRow()).getByLabelText(/name/i)).toHaveValue("Checkout web EU");
       expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it("keeps a changed row while a label filter hides it and closes it when the record is gone from an answer to the same filter", async () => {
+      const user = userEvent.setup();
+      const { queryClient } = renderAppsWithFilters();
+      await waitFor(() => expect(screen.getByText("Checkout web")).toBeDefined());
+
+      await openAppEdit(user);
+      await user.type(within(editingRow()).getByLabelText(/name/i), " EU");
+
+      fireEvent.click(screen.getByRole("button", { name: /Labels/ }));
+      fireEvent.click(screen.getByRole("button", { name: /core/i }));
+
+      // The answer for the chosen label no longer holds the row: it is a filter, not a loss.
+      await waitFor(() => expect(within(editingRow()).getByRole("button", { name: "Save" })).toBeVisible());
+      expect(screen.queryByText("Reporting")).toBeDefined();
+      expect(screen.queryByText("Payments")).toBeNull();
+      expect(within(editingRow()).getByLabelText(/name/i)).toHaveValue("Checkout web EU");
+      expect(toast.error).not.toHaveBeenCalled();
+
+      // Clearing the label brings back the answer the row was opened under; the row is still there.
+      fireEvent.click(screen.getByRole("button", { name: /core/i }));
+      await waitFor(() => expect(appGets).toBeGreaterThanOrEqual(3));
+      expect(within(editingRow()).getByRole("button", { name: "Save" })).toBeVisible();
+      expect(within(editingRow()).getByLabelText(/name/i)).toHaveValue("Checkout web EU");
+      expect(toast.error).not.toHaveBeenCalled();
+
+      appPages = { "": page([{ ...reporting }]) };
+      await reload(queryClient);
+
+      await waitFor(() => expect(screen.queryByRole("button", { name: "Save" })).toBeNull());
+      expect(toast.error).toHaveBeenCalledWith(APP_GONE_NOTICE);
     });
   });
 });
