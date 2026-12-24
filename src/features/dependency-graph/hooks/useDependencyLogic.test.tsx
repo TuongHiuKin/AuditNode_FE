@@ -8,6 +8,7 @@ import React from "react";
 import { toTopologyState } from "@/features/dependency-graph/graphContract";
 import { CatalogAccessProvider, useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
 import { invalidateSharedCatalog } from "@/shared/catalog/catalogCache";
+import { toast } from "sonner";
 
 // Mock apiClient
 vi.mock("@/shared/api/client", () => ({
@@ -15,6 +16,11 @@ vi.mock("@/shared/api/client", () => ({
     get: vi.fn(),
     put: vi.fn(),
   },
+}));
+
+// The conflict message and the save result are reported through toasts, so they are observable here.
+vi.mock("sonner", () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
 // Mock useReactFlow
@@ -680,6 +686,220 @@ describe("useDependencyLogic", () => {
     await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "appNode")).toHaveLength(18));
 
     expect(layoutProblems(result.current.nodes)).toEqual([]);
+  });
+});
+
+/**
+ * The graph of the current scope has to be loaded, version included, before Save may send it, a
+ * 409 must keep what the user added on the canvas, and a later visit must show the graph again.
+ */
+describe("useDependencyLogic graph visits and saves", () => {
+  const savedTopologyNodes = [
+    { id: "srv-1", nodeType: "server", label: "server-01", x: 100, y: 100, width: 300, height: 200, parentNodeId: null, referenceId: "srv-1" },
+    { id: "mapping-1", nodeType: "application", label: "App One", x: 40, y: 60, width: null, height: null, parentNodeId: "srv-1", referenceId: "mapping-1" },
+    { id: "mapping-2", nodeType: "application", label: "App Two", x: 40, y: 120, width: null, height: null, parentNodeId: "srv-1", referenceId: "mapping-2" },
+  ];
+
+  const loadedServers = [
+    {
+      id: "srv-1",
+      serverId: "srv-1",
+      hostname: "server-01",
+      ipAddress: "10.0.0.1",
+      labels: [],
+      canEdit: true,
+      applications: [
+        { id: "mapping-1", appId: "app-1", serverId: "srv-1", portMappingId: "mapping-1", name: "App One", port: 8080, protocol: "HTTP", riskLevel: "Low", canEdit: true },
+        { id: "mapping-2", appId: "app-2", serverId: "srv-1", portMappingId: "mapping-2", name: "App Two", port: 8081, protocol: "HTTP", riskLevel: "Low", canEdit: true },
+      ],
+    },
+  ];
+
+  const unsavedBox: Node = {
+    id: "box-new",
+    type: "groupNode",
+    position: { x: 620, y: 420 },
+    style: { width: 320, height: 240 },
+    data: { label: "New Infrastructure Cluster" },
+  };
+
+  const unsavedApp: Node = {
+    id: "mapping-9",
+    type: "appNode",
+    position: { x: 20, y: 20 },
+    parentId: "box-new",
+    extent: "parent",
+    data: { app: { id: "mapping-9", appId: "app-9", serverId: "srv-1", portMappingId: "mapping-9", appName: "Dropped app", portNumber: 9000, protocol: "TCP" } },
+  };
+
+  let queryClient: QueryClient;
+
+  const emptyCatalog = { data: { items: [], nextCursor: null, hasNextPage: false } };
+
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <QueryClientProvider client={queryClient}>
+      <CatalogAccessProvider>
+        <ReactFlowProvider>{children}</ReactFlowProvider>
+      </CatalogAccessProvider>
+    </QueryClientProvider>
+  );
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  });
+
+  /** A loaded graph whose saved state reports `versions[read]`, the last entry repeating. */
+  function mockLoadedGraph(versions: number[]) {
+    let stateReads = 0;
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === "/api/v1/topology/map") return Promise.resolve({ data: { servers: loadedServers, connections: [] } });
+      if (url === "/api/v1/topology/state") {
+        const version = versions[Math.min(stateReads, versions.length - 1)];
+        stateReads += 1;
+        return Promise.resolve({ data: { version, nodes: savedTopologyNodes, edges: [] } });
+      }
+      if (url === "/api/v1/applications" || url === "/api/v1/servers" || url === "/api/v1/datacenters") return Promise.resolve(emptyCatalog);
+      if (url === "/api/v1/external-services") return Promise.resolve({ data: [] });
+      return Promise.reject(new Error(`Unknown URL: ${url}`));
+    });
+  }
+
+  it("keeps saving disabled until the graph of the current scope has loaded", async () => {
+    let resolveMap!: (value: { data: unknown }) => void;
+    const mapRequest = new Promise<{ data: unknown }>((resolve) => { resolveMap = resolve; });
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === "/api/v1/topology/map") return mapRequest;
+      if (url === "/api/v1/topology/state") return Promise.resolve({ data: { version: 5, nodes: savedTopologyNodes, edges: [] } });
+      if (url === "/api/v1/applications" || url === "/api/v1/servers" || url === "/api/v1/datacenters") return Promise.resolve(emptyCatalog);
+      if (url === "/api/v1/external-services") return Promise.resolve({ data: [] });
+      return Promise.reject(new Error(`Unknown URL: ${url}`));
+    });
+    vi.mocked(apiClient.put).mockResolvedValue({ data: {} });
+
+    const { result } = renderHook(() => useDependencyLogic(), { wrapper });
+
+    expect(result.current.canSaveGraph, "Save is disabled while the graph is still loading").toBe(false);
+    await act(async () => { await result.current.handleSaveNetworkState(); });
+    expect(apiClient.put, "a save before the graph loaded must not be sent").not.toHaveBeenCalled();
+
+    await act(async () => { resolveMap({ data: { servers: loadedServers, connections: [] } }); });
+    await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "appNode")).toHaveLength(2));
+    await waitFor(() => expect(result.current.canSaveGraph, "Save is enabled once the graph and its version are loaded").toBe(true));
+  });
+
+  it("blocks saving and reports a graph error when the topology state cannot be read", async () => {
+    let stateReads = 0;
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === "/api/v1/topology/map") return Promise.resolve({ data: { servers: loadedServers, connections: [] } });
+      if (url === "/api/v1/topology/state") {
+        stateReads += 1;
+        if (stateReads === 1) {
+          return Promise.reject(Object.assign(new Error("Request failed with status code 500"), { response: { status: 500 } }));
+        }
+        return Promise.resolve({ data: { version: 6, nodes: savedTopologyNodes, edges: [] } });
+      }
+      if (url === "/api/v1/applications" || url === "/api/v1/servers" || url === "/api/v1/datacenters") return Promise.resolve(emptyCatalog);
+      if (url === "/api/v1/external-services") return Promise.resolve({ data: [] });
+      return Promise.reject(new Error(`Unknown URL: ${url}`));
+    });
+    vi.mocked(apiClient.put).mockResolvedValue({ data: {} });
+
+    const { result } = renderHook(() => useDependencyLogic(), { wrapper });
+
+    await waitFor(() => expect(result.current.graphLoadError, "a failed state read is reported on the canvas").toBeTruthy());
+    expect(result.current.canSaveGraph, "Save stays disabled after a failed state read").toBe(false);
+
+    await act(async () => { await result.current.handleSaveNetworkState(); });
+    expect(apiClient.put, "a failed state read is never saved as an empty graph of version 0").not.toHaveBeenCalled();
+
+    await act(async () => { await result.current.retryGraphLoad(); });
+    await waitFor(() => expect(result.current.graphLoadError).toBeNull());
+    await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "appNode")).toHaveLength(2));
+    await waitFor(() => expect(result.current.canSaveGraph).toBe(true));
+  });
+
+  it("keeps the unsaved additions and shows a persistent conflict message when a save answers 409", async () => {
+    mockLoadedGraph([3, 4]);
+    vi.mocked(apiClient.put).mockRejectedValue({ response: { status: 409 } });
+
+    const { result } = renderHook(() => useDependencyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "appNode")).toHaveLength(2));
+
+    act(() => { result.current.setNodes((current) => [...current, unsavedBox, unsavedApp]); });
+    await act(async () => { await result.current.handleSaveNetworkState(); });
+
+    await waitFor(
+      () => expect(result.current.nodes.some((node) => node.id === "box-new"), "the drawn box stays on the canvas after the 409 reload").toBe(true),
+    );
+    expect(result.current.nodes.find((node) => node.id === "mapping-9")?.parentId, "the dropped app keeps its box as parent").toBe("box-new");
+    expect(result.current.nodes.filter((node) => node.type === "appNode")).toHaveLength(3);
+
+    const conflict = vi.mocked(toast.error).mock.calls.find(([message]) => typeof message === "string" && /changed/i.test(message));
+    expect(conflict, "the conflict is reported with a message about the change elsewhere").toBeDefined();
+    const [message, options] = conflict as [string, { duration?: number } | undefined];
+    expect(message).toMatch(/kept/i);
+    expect(message).toMatch(/save again/i);
+    expect(message).toMatch(/moves?|deletions?|deleted/i);
+    expect(options?.duration, "the conflict message stays until it is closed").toBe(Infinity);
+  });
+
+  it("saves the kept additions with the version the server holds after the conflict", async () => {
+    mockLoadedGraph([3, 4]);
+    vi.mocked(apiClient.put)
+      .mockRejectedValueOnce({ response: { status: 409 } })
+      .mockResolvedValue({ data: {} });
+
+    const { result } = renderHook(() => useDependencyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "appNode")).toHaveLength(2));
+
+    act(() => { result.current.setNodes((current) => [...current, unsavedBox, unsavedApp]); });
+    await act(async () => { await result.current.handleSaveNetworkState(); });
+    await waitFor(() => expect(result.current.nodes.some((node) => node.id === "box-new")).toBe(true));
+
+    await act(async () => { await result.current.handleSaveNetworkState(); });
+
+    const statePuts = vi.mocked(apiClient.put).mock.calls.filter(([url]) => url === "/api/v1/topology/state");
+    expect(statePuts).toHaveLength(2);
+    const second = statePuts[1][1] as { version: number; nodes: Array<{ id: string; parentNodeId: string | null }> };
+    expect(second.version, "the next save uses the version the reloaded graph holds").toBe(4);
+    expect(second.nodes.map((node) => node.id)).toContain("box-new");
+    expect(second.nodes.find((node) => node.id === "mapping-9")?.parentNodeId, "the dropped app is saved inside its box").toBe("box-new");
+  });
+
+  it("shows the nodes and loads the graph again on a second visit while the cache is still fresh", async () => {
+    // The app's QueryClient keeps every query fresh for 5 minutes (src/app/App.tsx).
+    const appQueryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 5 * 60 * 1000 } } });
+    let mapCalls = 0;
+    vi.mocked(apiClient.get).mockImplementation((url: string) => {
+      if (url === "/api/v1/topology/map") {
+        mapCalls += 1;
+        return Promise.resolve({ data: { servers: loadedServers, connections: [] } });
+      }
+      if (url === "/api/v1/topology/state") return Promise.resolve({ data: { version: 2, nodes: [], edges: [] } });
+      if (url === "/api/v1/applications" || url === "/api/v1/servers" || url === "/api/v1/datacenters") return Promise.resolve(emptyCatalog);
+      if (url === "/api/v1/external-services") return Promise.resolve({ data: [] });
+      return Promise.reject(new Error(`Unknown URL: ${url}`));
+    });
+
+    const appWrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={appQueryClient}>
+        <CatalogAccessProvider>
+          <ReactFlowProvider>{children}</ReactFlowProvider>
+        </CatalogAccessProvider>
+      </QueryClientProvider>
+    );
+
+    const firstVisit = renderHook(() => useDependencyLogic(), { wrapper: appWrapper });
+    await waitFor(() => expect(firstVisit.result.current.nodes.filter((node) => node.type === "appNode")).toHaveLength(2));
+    expect(mapCalls).toBe(1);
+    firstVisit.unmount();
+
+    const secondVisit = renderHook(() => useDependencyLogic(), { wrapper: appWrapper });
+    await waitFor(
+      () => expect(secondVisit.result.current.nodes.filter((node) => node.type === "appNode"), "the second visit draws the cached graph").toHaveLength(2),
+    );
+    await waitFor(() => expect(mapCalls, "the second visit loads the graph again").toBe(2));
   });
 });
 

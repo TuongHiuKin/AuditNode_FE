@@ -32,5 +32,9 @@ export async function loginAs(page: Page, name: E2EActorName, path = '/inventory
   await page.locator('#login-username').fill(credentials.username);
   await page.locator('#login-password').fill(credentials.password);
   await page.locator('#login-submit').click();
-  await expect(page.getByRole('link', { name: /servers/i })).toBeVisible({ timeout: 15_000 });
+  // Signing in starts a system administrator on the administration page and every other user on
+  // the inventory page (FE-222), so wait for the navigation link that start page carries.
+  await expect(
+    page.getByRole('link', { name: name === 'systemAdmin' ? /^users$/i : /servers/i }),
+  ).toBeVisible({ timeout: 15_000 });
 }
