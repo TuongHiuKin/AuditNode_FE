@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { Database, CloudUpload, Loader2 } from "lucide-react";
 import { Button } from "@/shared/ui/Button";
 
@@ -9,6 +10,7 @@ interface SubToolbarProps {
   isPaletteOpen?: boolean;
   canEditGraph: boolean;
   canAddNodes: boolean;
+  toggleRef?: Ref<HTMLButtonElement>;
 }
 
 export function SubToolbar({ 
@@ -19,12 +21,14 @@ export function SubToolbar({
   isPaletteOpen = false,
   canEditGraph,
   canAddNodes,
+  toggleRef,
 }: SubToolbarProps) {
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       {onTogglePalette && (
         <Button
+          ref={toggleRef}
           onClick={onTogglePalette}
           disabled={!canAddNodes}
           title={!canAddNodes ? "Auditors cannot add graph nodes" : undefined}
