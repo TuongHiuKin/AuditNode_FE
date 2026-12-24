@@ -198,7 +198,7 @@ function ServiceRowEditor({ service, draft, saving, message, onChange, onCancel,
           ))}
         </select>
       </td>
-      <td className="py-2 whitespace-nowrap text-muted-foreground">{service.dependentApplicationCount} app(s)</td>
+      <td className="pb-2 pr-4 pt-[0.8125rem] whitespace-nowrap text-muted-foreground">{service.dependentApplicationCount} app(s)</td>
       <td className="py-2">
         <div className="flex flex-col items-end gap-1">
           {message && <p role="alert" className="text-right text-xs text-destructive">{message}</p>}
