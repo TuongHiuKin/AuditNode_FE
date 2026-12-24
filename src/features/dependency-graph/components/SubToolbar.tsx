@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { Database, CloudUpload, Loader2 } from "lucide-react";
 import { Button } from "@/shared/ui/Button";
 
@@ -9,6 +10,9 @@ interface SubToolbarProps {
   isPaletteOpen?: boolean;
   canEditGraph: boolean;
   canAddNodes: boolean;
+  toggleRef?: Ref<HTMLButtonElement>;
+  /** False while the graph of the scope is loading or could not be read: a save has no base yet. */
+  canSaveGraph?: boolean;
 }
 
 export function SubToolbar({ 
@@ -19,12 +23,15 @@ export function SubToolbar({
   isPaletteOpen = false,
   canEditGraph,
   canAddNodes,
+  toggleRef,
+  canSaveGraph = true,
 }: SubToolbarProps) {
 
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3">
       {onTogglePalette && (
         <Button
+          ref={toggleRef}
           onClick={onTogglePalette}
           disabled={!canAddNodes}
           title={!canAddNodes ? "Auditors cannot add graph nodes" : undefined}
@@ -47,9 +54,11 @@ export function SubToolbar({
 
       <Button 
         onClick={onSync} 
-        disabled={isSyncing || !canEditGraph}
+        disabled={isSyncing || !canEditGraph || !canSaveGraph}
         variant="primary"
-        title={!canEditGraph ? "You do not have permission to do this." : undefined}
+        title={!canEditGraph
+          ? "You do not have permission to do this."
+          : !canSaveGraph ? "The graph of this scope is still loading." : undefined}
       >
         {isSyncing ? (
           <Loader2 size={16} className="animate-spin" />

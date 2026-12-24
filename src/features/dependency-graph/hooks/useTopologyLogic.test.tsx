@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useTopologyLogic } from "@/features/dependency-graph/hooks/useTopologyLogic";
 import apiClient from "@/shared/api/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { NodeChangeset, ReactFlowProvider } from "@xyflow/react";
+import { NodeChangeset, ReactFlowProvider, type Node as FlowNode } from "@xyflow/react";
 import React from "react";
 import { CatalogAccessProvider, useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
 
@@ -280,5 +280,220 @@ describe("useTopologyLogic (Isolated)", () => {
     expect(result.current.nodes.some((node) => node.id === "server-a")).toBe(false);
     expect(result.current.nodes.some((node) => node.id === "server-b")).toBe(true);
     expect(vi.mocked(apiClient.get).mock.calls.every(([, config]) => config?.signal instanceof AbortSignal)).toBe(true);
+  });
+
+  // ── FE-216: every server on the map, expanded when it has applications ──
+
+  const serverWithApps = (id: string, appCount: number, environment = "Production") => ({
+    id,
+    serverId: id,
+    hostname: `${id}-host`,
+    ipAddress: "10.0.0.1",
+    environment,
+    labels: [],
+    applications: Array.from({ length: appCount }, (_, index) => ({
+      id: `mapping-${id}-${index + 1}`,
+      appId: `app-${id}-${index + 1}`,
+      serverId: id,
+      portMappingId: `mapping-${id}-${index + 1}`,
+      name: `${id} app ${index + 1}`,
+      port: 8000 + index,
+      protocol: "TCP",
+    })),
+  });
+
+  const mapCalls = () =>
+    vi.mocked(apiClient.get).mock.calls.filter(([url]) => url === "/api/v1/topology/map");
+
+  const nodeById = (nodes: FlowNode[], id: string) => nodes.find((node) => node.id === id)!;
+
+  /**
+   * The expanded box `TopologyServerNode` draws: 400 wide, `max(200, 100 + rows * 72 + 16)` tall
+   * for `rows = ceil(appCount / 2)` (TopologyServerNode.tsx toggleExpand).
+   */
+  const expandedHeightFor = (appCount: number) => Math.max(200, 100 + Math.ceil(appCount / 2) * 72 + 16);
+
+  type Box = { x: number; y: number; width: number; height: number };
+
+  // Collapsed boxes are drawn 280x80; expanded boxes take `data.width` / `data.height`.
+  const serverBox = (node: FlowNode): Box => {
+    const data = node.data as any;
+    return {
+      x: node.position.x,
+      y: node.position.y,
+      width: data.isExpanded ? data.width : 280,
+      height: data.isExpanded ? data.height : 80,
+    };
+  };
+
+  const externalBox = (node: FlowNode): Box => ({ x: node.position.x, y: node.position.y, width: 280, height: 80 });
+
+  const boxOverlaps = (left: Box, right: Box) =>
+    left.x < right.x + right.width
+    && left.x + left.width > right.x
+    && left.y < right.y + right.height
+    && left.y + left.height > right.y;
+
+  const formatBox = (box: Box) => `x=${box.x} y=${box.y} w=${box.width} h=${box.height}`;
+
+  it("opens on All and asks the map without an environment", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: { servers: [serverWithApps("s-one", 1)], connections: [] },
+    });
+
+    const { result } = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.nodes.length).toBe(1));
+
+    expect(result.current.selectedEnv).toBe("All");
+    const calls = mapCalls();
+    expect(calls.length).toBe(1);
+    const config = calls[0][1] as any;
+    expect(config?.params?.environment).toBeUndefined();
+    expect(config?.params?.datacenterId).toBeUndefined();
+  });
+
+  it("asks the API for Staging when Staging is selected", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: { servers: [serverWithApps("s-one", 1)], connections: [] },
+    });
+
+    const { result } = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.nodes.length).toBe(1));
+
+    act(() => {
+      result.current.setSelectedEnv("Staging");
+    });
+
+    await waitFor(() => {
+      const environments = mapCalls().map(([, config]) => (config as any)?.params?.environment);
+      expect(environments).toContain("Staging");
+    });
+  });
+
+  it("starts a server that has applications expanded and a server without applications collapsed", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: { servers: [serverWithApps("s-three", 3), serverWithApps("s-none", 0)], connections: [] },
+    });
+
+    const { result } = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.nodes.length).toBe(2));
+
+    const withApps = nodeById(result.current.nodes, "s-three").data as any;
+    expect(withApps.isExpanded).toBe(true);
+    expect(withApps.width).toBe(400);
+    expect(withApps.height).toBe(expandedHeightFor(3));
+
+    const withoutApps = nodeById(result.current.nodes, "s-none").data as any;
+    expect(withoutApps.isExpanded).toBe(false);
+    expect(withoutApps.height).toBe(80);
+  });
+
+  it("keeps the user's fold and unfold choices when the data loads again", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: { servers: [serverWithApps("s-three", 3), serverWithApps("s-none", 0)], connections: [] },
+    });
+
+    const { result } = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.nodes.length).toBe(2));
+    expect((nodeById(result.current.nodes, "s-three").data as any).isExpanded).toBe(true);
+
+    // What a click on a box does: `useReactFlow().setNodes` arrives here as a replace change.
+    const fold = nodeById(result.current.nodes, "s-three");
+    const unfold = nodeById(result.current.nodes, "s-none");
+    act(() => {
+      result.current.onNodesChange(new NodeChangeset([
+        { id: "s-three", type: "replace", item: { ...fold, data: { ...(fold.data as any), isExpanded: false, width: 280, height: 80 } } },
+      ]));
+    });
+    act(() => {
+      result.current.onNodesChange(new NodeChangeset([
+        { id: "s-none", type: "replace", item: { ...unfold, data: { ...(unfold.data as any), isExpanded: true, width: 400, height: 200 } } },
+      ]));
+    });
+
+    await waitFor(() => {
+      expect((nodeById(result.current.nodes, "s-three").data as any).isExpanded).toBe(false);
+      expect((nodeById(result.current.nodes, "s-none").data as any).isExpanded).toBe(true);
+    });
+
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    await waitFor(() => expect(mapCalls().length).toBe(2));
+    await waitFor(() => {
+      expect((nodeById(result.current.nodes, "s-three").data as any).isExpanded).toBe(false);
+      expect((nodeById(result.current.nodes, "s-none").data as any).isExpanded).toBe(true);
+    });
+  });
+
+  it("lays out seven servers with 0 to 9 applications without overlap and keeps external services clear", async () => {
+    const counts = [0, 1, 2, 3, 5, 7, 9];
+    const servers = counts.map((count, index) => serverWithApps(`s-${index}-apps-${count}`, count));
+    vi.mocked(apiClient.get).mockResolvedValue({
+      data: {
+        servers,
+        externalServices: [
+          {
+            id: "payments-gateway",
+            name: "Payments Gateway",
+            kind: "payment",
+            provider: "AcmePay",
+            endpoint: "https://pay.acme.test",
+            protocol: "https",
+            port: 443,
+            environment: "Production",
+            dependentApplicationCount: 2,
+          },
+        ],
+        connections: [],
+      },
+    });
+
+    const { result } = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.nodes.length).toBe(8));
+
+    const grid = result.current.nodes.filter((node) => node.type === "topologyServerNode");
+    const externals = result.current.nodes.filter((node) => node.type === "topologyExternalServiceNode");
+    const problems: string[] = [];
+
+    for (const server of grid) {
+      const data = server.data as any;
+      const count = (data.apps ?? []).length;
+      if (count > 0) {
+        if (!data.isExpanded) {
+          problems.push(`server ${server.id} has ${count} applications but starts collapsed`);
+          continue;
+        }
+        const needed = expandedHeightFor(count);
+        if (data.height < needed) {
+          problems.push(`server ${server.id} is ${data.height} tall but its ${count} applications need ${needed}`);
+        }
+      } else if (data.isExpanded) {
+        problems.push(`server ${server.id} has no applications but starts expanded`);
+      }
+    }
+
+    for (let i = 0; i < grid.length; i += 1) {
+      for (let j = i + 1; j < grid.length; j += 1) {
+        const left = serverBox(grid[i]);
+        const right = serverBox(grid[j]);
+        if (boxOverlaps(left, right)) {
+          problems.push(`server ${grid[i].id} [${formatBox(left)}] overlaps server ${grid[j].id} [${formatBox(right)}]`);
+        }
+      }
+    }
+
+    for (const external of externals) {
+      const externalRect = externalBox(external);
+      for (const server of grid) {
+        const rect = serverBox(server);
+        if (boxOverlaps(rect, externalRect)) {
+          problems.push(`external service ${external.id} [${formatBox(externalRect)}] overlaps server ${server.id} [${formatBox(rect)}]`);
+        }
+      }
+    }
+
+    expect(problems).toEqual([]);
   });
 });

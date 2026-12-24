@@ -78,18 +78,13 @@ async function withExternalDependency(
 }
 
 test.describe("Topology inventory", () => {
-  // The page opens filtered to Development. A fixture recorded in another environment would
-  // therefore be invisible for a reason that has nothing to do with what these tests assert,
-  // so every test selects "All" first and narrows deliberately where that is the point.
-  // Environment is a custom Dropdown (button + menu), not a native select.
+  // The page opens on All environments, so a fixture recorded in any environment is on the map
+  // without touching the filter. Environment is a custom Dropdown (button + menu), not a native
+  // select, so a test that narrows the environment opens that menu by its label.
   async function openTopology(page: Page, account: Account) {
     await loginUi(page, account);
     await page.goto("/topology");
-    // The Dropdown renders its current value, not its label, so the trigger reads "Development"
-    // on first load. Clicking by label name would never match.
-    await page.getByRole("button", { name: "Development", exact: true }).click();
-    // Options are plain buttons inside a portal, not menu items.
-    await page.getByRole("button", { name: "All", exact: true }).click();
+    await expect(page.locator(".react-flow")).toBeVisible({ timeout: 20_000 });
   }
 
   test("an external service appears as its own node, distinct from infrastructure", async ({ page, request }) => {
@@ -125,7 +120,13 @@ test.describe("Topology inventory", () => {
       ).toBe(false);
 
       await openTopology(page, session.account);
-      await expect(page.getByTestId("external-service-node").filter({ hasText: name })).toHaveCount(0, { timeout: 20_000 });
+      const node = page.getByTestId("external-service-node").filter({ hasText: name });
+      // The page opens on All environments, so the Staging service is on the map first.
+      await expect(node).toBeVisible({ timeout: 20_000 });
+      // Narrowing to Production is what has to hide it.
+      await page.getByRole("button", { name: "Environment", exact: true }).click();
+      await page.getByRole("button", { name: "Production", exact: true }).click();
+      await expect(node).toHaveCount(0, { timeout: 20_000 });
     });
   });
 

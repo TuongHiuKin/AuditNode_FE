@@ -11,10 +11,9 @@ import { useDatacenters } from "@/hooks/queries/useDatacenters";
 import { useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
 import { LabelBadge, LabelData } from "@/features/inventory/components/LabelBadge";
 import { LabelFilterDropdown } from "@/features/catalog/components/LabelFilterDropdown";
+import { ENV_OPTIONS } from "@/shared/catalog/environments";
 
 type ServerRow = CatalogServer;
-
-const ENV_OPTIONS = ["All", "Production", "Staging", "Development"];
 
 const statusStyles: Record<string, { label: string; dot: string; text: string }> = {
   active: { label: "Active", dot: "bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.5)]", text: "text-emerald-400" },
