@@ -4,31 +4,32 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { Server, Network, Workflow, Activity, ChevronsLeft, ChevronsRight, LogOut, Users, Cloud, X } from "lucide-react";
 import { useRBAC } from "@/shared/auth/useRBAC";
 import { useAuth } from "@/shared/auth/AuthContext";
+import { startPagePath } from "@/shared/auth/startPage";
 import { useMobileNav } from "@/app/hooks/useMobileNav";
 
 /**
- * Navigation is split by role: a SystemAdmin is an administrator and sees only the
- * administration console. Catalog navigation belongs to ordinary users, so an
- * administrator cannot wander into a workspace they do not own.
+ * Navigation by role: a SystemAdmin is an administrator and sees the Administration group above
+ * the Infrastructure group, while every other user sees the Infrastructure group only. An
+ * administrator also uses the work pages (this replaces the earlier administration-only
+ * navigation).
  */
-const infrastructureNavGroups = [
-  {
-    group: "Infrastructure",
-    items: [
-      { name: "Inventory", path: "/inventory", icon: Server },
-      { name: "Topology Map", path: "/topology", icon: Network },
-      { name: "Dependencies", path: "/dependency-manager", icon: Workflow },
-      { name: "External services", path: "/external-services", icon: Cloud },
-    ],
-  },
-];
+const infrastructureSection = {
+  group: "Infrastructure",
+  items: [
+    { name: "Inventory", path: "/inventory", icon: Server },
+    { name: "Topology Map", path: "/topology", icon: Network },
+    { name: "Dependencies", path: "/dependency-manager", icon: Workflow },
+    { name: "External services", path: "/external-services", icon: Cloud },
+  ],
+};
 
-const administrationNavGroups = [
-  {
-    group: "Administration",
-    items: [{ name: "Users", path: "/admin/users", icon: Users }],
-  },
-];
+const administrationSection = {
+  group: "Administration",
+  items: [{ name: "Users", path: "/admin/users", icon: Users }],
+};
+
+const administrationNavGroups = [administrationSection, infrastructureSection];
+const infrastructureNavGroups = [infrastructureSection];
 
 function getInitials(username: string): string {
   return username
@@ -46,7 +47,8 @@ export function Sidebar() {
   const { isMobile, open: mobileOpen, setOpen: setMobileOpen } = useMobileNav();
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const { user, logout } = useAuth();
-  const { isSystemAdmin } = useRBAC();
+  const { isSystemAdmin, roles } = useRBAC();
+  const startPage = startPagePath(roles);
   const asideRef = useRef<HTMLElement>(null);
   const profileContainerRef = useRef<HTMLDivElement>(null);
   const avatarButtonRef = useRef<HTMLButtonElement>(null);
@@ -68,10 +70,11 @@ export function Sidebar() {
         width: 200,
       });
     } else {
-      // When expanded: popup floats directly above the user profile card
+      // When expanded: the popup sits above the profile card, 8px clear of the row's top line.
+      const footerTop = profileContainerRef.current?.getBoundingClientRect().top ?? avatarRect.top - 12;
       setMenuPos({
         left: avatarRect.left,
-        bottom: window.innerHeight - avatarRect.top + 8,
+        bottom: window.innerHeight - footerTop + 8,
         width: avatarRect.width,
       });
     }
@@ -136,20 +139,26 @@ export function Sidebar() {
             collapsed ? "justify-center" : ""
           }`}
         >
-          <div className="size-9 shrink-0 rounded-lg bg-primary grid place-items-center shadow-[0_0_18px_rgba(195,57,81,0.35)]">
-            <Activity className="size-5 text-primary-foreground" />
-          </div>
-          {!collapsed && (
-            <span className="font-display text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
-              Audit<span className="text-primary-strong">Node</span>
-            </span>
-          )}
+          <Link
+            to={startPage}
+            aria-label="AuditNode home"
+            className="flex items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-strong focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
+          >
+            <div className="size-9 shrink-0 rounded-lg bg-primary grid place-items-center shadow-[0_0_18px_rgba(195,57,81,0.35)]">
+              <Activity className="size-5 text-primary-foreground" />
+            </div>
+            {!collapsed && (
+              <span className="font-display text-lg font-bold tracking-tight text-foreground whitespace-nowrap">
+                Audit<span className="text-primary-strong">Node</span>
+              </span>
+            )}
+          </Link>
           {isMobile && (
             <button
               type="button"
               onClick={() => setMobileOpen(false)}
               data-testid="sidebar-close-btn"
-              aria-label="Close navigation"
+              aria-label="Close"
               className="ml-auto grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors"
             >
               <X className="size-4" />
@@ -159,10 +168,15 @@ export function Sidebar() {
 
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto px-3 py-5 space-y-6">
-        {(isSystemAdmin ? administrationNavGroups : infrastructureNavGroups).map((section) => (
+        {(isSystemAdmin ? administrationNavGroups : infrastructureNavGroups).map((section, index) => (
           <div key={section.group}>
-            {!collapsed && (
-              <div className="px-2 mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+            {collapsed ? (
+              // The hidden title keeps its height so no icon moves; a thin line keeps the groups apart.
+              <div className="mb-2 flex h-4 items-center px-2" aria-hidden="true">
+                {index > 0 && <span className="h-px w-full bg-border" />}
+              </div>
+            ) : (
+              <div className="mb-2 flex h-4 items-center px-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
                 {section.group}
               </div>
             )}
@@ -175,7 +189,7 @@ export function Sidebar() {
                     key={item.path}
                     to={item.path}
                     title={collapsed ? item.name : undefined}
-                    className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                    className={`flex min-h-9 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors ${
                       isActive
                         ? "bg-primary/10 text-primary-strong ring-1 ring-primary/20"
                         : "text-muted-foreground hover:text-foreground hover:bg-surface-hover"

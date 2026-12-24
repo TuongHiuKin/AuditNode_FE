@@ -198,4 +198,10 @@ describe("BulkImportModal - Direct File Upload", () => {
     expect(mockOnSuccess).not.toHaveBeenCalled();
     expect(mockOnClose).not.toHaveBeenCalled();
   });
+
+  it("gives its icon-only close button the accessible name Close", () => {
+    render(<BulkImportModal onClose={mockOnClose} onSuccess={mockOnSuccess} />);
+
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
 });

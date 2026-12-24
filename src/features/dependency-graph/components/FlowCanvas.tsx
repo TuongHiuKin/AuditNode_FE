@@ -18,6 +18,7 @@ import ZoneNode from "@/features/dependency-graph/components/ZoneNode";
 import { BoundaryFrameNode } from "@/features/dependency-graph/components/BoundaryFrameNode";
 import { DependencyLabelGroupNode } from "@/features/dependency-graph/components/DependencyLabelGroupNode";
 import { GraphToolbar } from "@/features/dependency-graph/components/GraphToolbar";
+import { Button } from "@/shared/ui/Button";
 import { RemovableEdge } from "@/features/dependency-graph/components/RemovableEdge";
 import { FloatingSmoothStepEdge } from "@/features/dependency-graph/components/FloatingSmoothStepEdge";
 import { RestrictedNode } from "@/features/dependency-graph/components/RestrictedNode";
@@ -43,7 +44,10 @@ interface FlowCanvasProps {
   onNodesChange: any;
   onEdgesChange: any;
   onConnect: any;
+  onConnectStart?: any;
+  onConnectEnd?: any;
   onReconnect?: any;
+  onRearrange?: () => void;
   onDrop: any;
   onDragOver: any;
   onSelectionChange: any;
@@ -62,6 +66,8 @@ interface FlowCanvasProps {
   onPaneMouseUp?: () => void;
   readOnly?: boolean;
   canEditStructure?: boolean;
+  graphLoadError?: string | null;
+  onRetryGraphLoad?: () => void;
 }
 
 export function FlowCanvas({
@@ -70,7 +76,10 @@ export function FlowCanvas({
   onNodesChange,
   onEdgesChange,
   onConnect,
+  onConnectStart,
+  onConnectEnd,
   onReconnect,
+  onRearrange,
   onDrop,
   onDragOver,
   onSelectionChange,
@@ -86,6 +95,8 @@ export function FlowCanvas({
   onPaneMouseUp,
   readOnly = false,
   canEditStructure = false,
+  graphLoadError = null,
+  onRetryGraphLoad,
 }: FlowCanvasProps) {
   const { rows: probeRows, stale: probeStale } = useProbeStatusView();
   const handleDeleteEdge = useCallback((edgeId: string) => {
@@ -138,6 +149,20 @@ export function FlowCanvas({
         </div>
       )}
 
+      {graphLoadError && (
+        <div className="pointer-events-none absolute inset-x-0 top-4 z-30 flex justify-center px-4">
+          <div
+            role="alert"
+            className="pointer-events-auto flex max-w-xl items-center gap-3 rounded-lg border border-destructive/40 bg-surface px-4 py-2 text-sm text-foreground shadow-lg"
+          >
+            <span>{graphLoadError}</span>
+            {onRetryGraphLoad && (
+              <Button variant="outline" onClick={onRetryGraphLoad}>Retry</Button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Drawing Box Overlay */}
       {drawBox && (
         <div
@@ -162,6 +187,8 @@ export function FlowCanvas({
         onNodesChange={readOnly ? undefined : onNodesChange}
         onEdgesChange={readOnly ? undefined : onEdgesChange}
         onConnect={readOnly ? undefined : onConnect}
+        onConnectStart={readOnly ? undefined : onConnectStart}
+        onConnectEnd={readOnly ? undefined : onConnectEnd}
         onReconnect={readOnly ? undefined : onReconnect}
         isValidConnection={(connection) => connection.source !== connection.target}
         onSelectionChange={onSelectionChange}
@@ -187,7 +214,7 @@ export function FlowCanvas({
         selectionOnDrag={false}
       >
         <Background color="#1e293b" gap={20} size={1} variant={BackgroundVariant.Dots} />
-        <GraphToolbar onQuickAdd={onQuickAdd} onAddGroup={onAddGroup} onAddBoundaryFrame={onAddBoundaryFrame} canEditStructure={canEditStructure} />
+        <GraphToolbar onQuickAdd={onQuickAdd} onAddGroup={onAddGroup} onAddBoundaryFrame={onAddBoundaryFrame} canEditStructure={canEditStructure} onRearrange={canEditStructure ? onRearrange : undefined} />
         <MiniMap
           nodeColor={(n) => (n.type === "serverNode" ? "var(--color-surface)" : "var(--color-primary)")}
           maskColor="var(--color-background)"

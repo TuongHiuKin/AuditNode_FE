@@ -83,3 +83,78 @@ describe("AppPalette accessibility", () => {
     expect(region).toHaveAttribute("tabindex", "0");
   });
 });
+
+describe("AppPalette section headings", () => {
+  const applications = [
+    {
+      id: "app-1",
+      appId: "application-1",
+      serverId: "server-1",
+      portMappingId: "app-1",
+      appName: "Payment Gateway",
+      ownerId: "team-1",
+      portNumber: 443,
+      protocol: "HTTPS",
+      icon: "Shield",
+      techStack: "Java",
+      isMapped: false,
+    },
+  ];
+
+  const externalServices = [
+    {
+      id: "service-1",
+      name: "Stripe API",
+      kind: "payment",
+      provider: "Stripe",
+      endpoint: "api.stripe.com",
+      port: 443,
+      environment: "Production",
+      dependentApplicationCount: 1,
+    },
+  ];
+
+  it("shows an Applications heading above the available applications", () => {
+    render(<AppPalette availableApps={applications} isLoading={false} />);
+    const heading = screen.getByText("Applications", { exact: true });
+    const firstApp = screen.getByText("Payment Gateway");
+    expect(heading.compareDocumentPosition(firstApp) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("keeps the Applications heading when no application is available", () => {
+    render(<AppPalette availableApps={[]} isLoading={false} />);
+    expect(screen.getByText("Applications", { exact: true })).toBeDefined();
+    expect(screen.getByText(/All applications are currently mapped on the canvas/i)).toBeDefined();
+  });
+
+  it("shows the Applications heading above the External services heading", () => {
+    render(
+      <AppPalette
+        availableApps={applications}
+        availableExternalServices={externalServices}
+        isLoading={false}
+      />,
+    );
+    const applicationsHeading = screen.getByText("Applications", { exact: true });
+    const externalHeading = screen.getByText("External services", { exact: true });
+    const firstApp = screen.getByText("Payment Gateway");
+    const firstService = screen.getByText("Stripe API");
+
+    expect(
+      applicationsHeading.compareDocumentPosition(firstApp) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      externalHeading.compareDocumentPosition(firstService) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      applicationsHeading.compareDocumentPosition(externalHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it("gives its icon-only close button the accessible name Close", () => {
+    render(<AppPalette availableApps={[]} isLoading={false} onClose={vi.fn()} />);
+
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
+});

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   useNodesState,
   useEdgesState,
@@ -14,6 +14,7 @@ import {
 } from "@xyflow/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import apiClient, { type Schemas } from "@/shared/api/client";
+import { serializeCatalogParams } from "@/features/catalog/api/catalogApi";
 import { type AppNodeData, PaletteApp, type ServerNodeData, SelectedItem } from "@/features/dependency-graph/types";
 import { useAppPalette } from "@/features/dependency-graph/hooks/useAppPalette";
 import { toast } from "sonner";
@@ -24,8 +25,13 @@ import { getErrorMessage } from "@/shared/utils/errorUtils";
 import {
   buildDependencySyncRequest,
   buildTopologyCommandBatch,
+  droppedExternalPlace,
+  externalServiceColumnPlace,
+  freeExternalColumnRow,
   hasDeploymentId,
   mapDependencyGraph,
+  mergeUnsavedAdditions,
+  rearrangeGraph,
   restoreTopologyState,
   serverBoxHeight,
   stableGraphUuid,
@@ -41,6 +47,78 @@ import {
 const edgeStyle = { stroke: "#3b82f6", strokeWidth: 2 };
 const edgeMarker = { type: MarkerType.ArrowClosed, color: "#3b82f6" };
 
+const CONFLICT_MESSAGE = "The graph changed elsewhere. Your new items are kept on the canvas - check them and save again. Moves and deletions made before the conflict may be lost.";
+const APP_DROP_OFFSET_X = 120;
+const APP_DROP_OFFSET_Y = 22;
+const APP_NODE_WIDTH = 240;
+const APP_NODE_HEIGHT = 44;
+
+/** What one load of the dependency map produced, plus the query key it was read for. */
+interface LoadedGraph {
+  nodes: Node[];
+  edges: Edge[];
+  version: number;
+  loadError: string | null;
+  requestKey: string;
+}
+
+function nodeSize(node: Node): { width: number; height: number } {
+  const data = node.data as { width?: unknown; height?: unknown } | undefined;
+  const width = Number(node.measured?.width ?? node.width ?? node.style?.width ?? data?.width ?? 0);
+  const height = Number(node.measured?.height ?? node.height ?? node.style?.height ?? data?.height ?? 0);
+  return {
+    width: Number.isFinite(width) ? width : 0,
+    height: Number.isFinite(height) ? height : 0,
+  };
+}
+
+/** Top-left flow position of a node, following its parent chain. */
+function absoluteNodePosition(node: Node, byId: Map<string, Node>): { x: number; y: number } {
+  let x = node.position.x;
+  let y = node.position.y;
+  let current = node;
+  const seen = new Set<string>([node.id]);
+  while (current.parentId && !seen.has(current.parentId)) {
+    seen.add(current.parentId);
+    const parent = byId.get(current.parentId);
+    if (!parent) break;
+    x += parent.position.x;
+    y += parent.position.y;
+    current = parent;
+  }
+  return { x, y };
+}
+
+function nodeDepth(node: Node, byId: Map<string, Node>): number {
+  let depth = 0;
+  let parentId = node.parentId;
+  const seen = new Set<string>([node.id]);
+  while (parentId && !seen.has(parentId)) {
+    seen.add(parentId);
+    depth += 1;
+    parentId = byId.get(parentId)?.parentId;
+  }
+  return depth;
+}
+
+function boxContainsPoint(topLeft: { x: number; y: number }, size: { width: number; height: number }, point: { x: number; y: number }): boolean {
+  return point.x >= topLeft.x && point.x <= topLeft.x + size.width
+    && point.y >= topLeft.y && point.y <= topLeft.y + size.height;
+}
+
+/**
+ * Nodes a save leaves in the loaded graph. The map answer names an external service only when it
+ * has a connection, so a service without one stays an unsaved addition across a reload.
+ */
+function storedBaselineNodes(nodes: Node[], edges: Edge[]): Node[] {
+  const connectedExternalIds = new Set(
+    edges
+      .filter((edge) => nodes.some((node) => node.id === edge.source && node.type === "appNode"))
+      .map((edge) => edge.target),
+  );
+  return nodes.filter((node) => node.type !== "externalServiceNode" || connectedExternalIds.has(node.id));
+}
+
 const emptyPendingChanges = (): PendingTopologyChanges => ({
   changedNodeIds: new Set<string>(),
   deletedNodeIds: new Set<string>(),
@@ -55,11 +133,37 @@ export function useDependencyLogic() {
   const canCreateGraphStructure = view === "mine";
   const topologyVersionRef = useRef(0);
   const pendingChangesRef = useRef<PendingTopologyChanges>(emptyPendingChanges());
+  /** The graph as the last load or save left it: the base that tells unsaved additions apart. */
+  const baselineGraphRef = useRef<{ nodes: Node[]; edges: Edge[] }>({ nodes: [], edges: [] });
+  const nodesRef = useRef<Node[]>([]);
+  const edgesRef = useRef<Edge[]>([]);
+  const lastAppliedLoadRef = useRef<{ keyId: string; graph: unknown } | null>(null);
+  /** The query key of the graph the canvas is currently drawn from. */
+  const lastAppliedKeyRef = useRef<string | null>(null);
+  /** A loaded graph that arrived while the user was dragging, kept until the drag has ended. */
+  const pendingLoadRef = useRef<LoadedGraph | null>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
+  // A drag in progress: a box being moved or a connection being pulled. A loaded graph that
+  // arrives meanwhile waits for the drag to end instead of cutting it off.
+  const [draggingBoxId, setDraggingBoxId] = useState<string | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const dragActive = draggingBoxId !== null || isConnecting;
+  const dragActiveRef = useRef(false);
   const canEditGraph = view === "mine" || nodes.some((node) => node.data?.canEdit === true);
   const isAuditor = view === "shared" && canEditGraph;
   const onNodesChange = useCallback(
     (changes: NodeChangeset<Node>) => {
+      for (const change of changes) {
+        if (change.type === "position" && typeof change.dragging === "boolean") {
+          setDraggingBoxId((current) => {
+            if (change.dragging) return change.id;
+            return current === change.id ? null : current;
+          });
+        } else if (change.type === "remove") {
+          // A dragged node that is removed never reports the end of its drag.
+          setDraggingBoxId((current) => (current === change.id ? null : current));
+        }
+      }
       const allowedChanges = view === "shared"
         ? new NodeChangeset(changes.toArray().filter((change) => "id" in change && nodes.some((node) => node.id === change.id && node.data?.canEdit === true)))
         : changes;
@@ -106,12 +210,14 @@ export function useDependencyLogic() {
   const queryClient = useQueryClient();
 
   const isExplicitFetchRef = useRef(false);
-  const activeGraphScopeRef = useRef(graphScopeKey);
 
   useEffect(() => {
-    activeGraphScopeRef.current = graphScopeKey;
     topologyVersionRef.current = 0;
     pendingChangesRef.current = emptyPendingChanges();
+    baselineGraphRef.current = { nodes: [], edges: [] };
+    lastAppliedKeyRef.current = null;
+    nodesRef.current = [];
+    edgesRef.current = [];
     setNodes([]);
     setEdges([]);
     setSelectedItem({ type: null, id: null });
@@ -125,6 +231,10 @@ export function useDependencyLogic() {
     if (view !== "shared") return;
     topologyVersionRef.current = 0;
     pendingChangesRef.current = emptyPendingChanges();
+    baselineGraphRef.current = { nodes: [], edges: [] };
+    lastAppliedKeyRef.current = null;
+    nodesRef.current = [];
+    edgesRef.current = [];
     setNodes([]);
     setEdges([]);
     setSelectedItem({ type: null, id: null });
@@ -456,7 +566,7 @@ export function useDependencyLogic() {
   const fetchAndMapGraph = useCallback(async (
     env: string,
     dc: string,
-    labels: string[] = [],
+    labelIds: string[] = [],
     signal?: AbortSignal,
   ) => {
     try {
@@ -466,22 +576,54 @@ export function useDependencyLogic() {
           params: {
             environment: env === "All" ? undefined : env,
             datacenterId: dc === "All" ? undefined : dc,
-            labels: labels.length > 0 ? labels : undefined,
+            labelIds: labelIds.length > 0 ? labelIds : undefined,
             ownerUserId: filters.ownerUserId || undefined,
           },
           signal,
+          paramsSerializer: serializeCatalogParams,
           catalogRequest: true,
           catalogView: view,
         }
       );
       const data = response.data;
+      const hasLabelFilter = labelIds.length > 0;
+      // The map answers servers with their label key/value; resolve the chosen ids to those pairs
+      // so the label layout groups the same labels the filter names. The chosen label may sit on a
+      // later page of the label list, so read pages until every id is found or there are no more.
+      const resolvedLabelPairs = new Set<string>();
+      if (hasLabelFilter) {
+        type LabelListPage = {
+          items?: Array<{ id: string; key: string; value: string }>;
+          nextCursor?: string | null;
+          hasNextPage?: boolean;
+        };
+        const remainingIds = new Set(labelIds);
+        let cursor: string | null = null;
+        do {
+          const labelsResponse: { data: LabelListPage } = await apiClient.get<LabelListPage>("/api/v1/labels", {
+            params: { view, limit: 100, cursor: cursor ?? undefined, ownerUserId: filters.ownerUserId || undefined },
+            signal,
+            catalogRequest: true,
+            catalogView: view,
+          });
+          const page: LabelListPage | undefined = labelsResponse.data;
+          for (const label of page?.items ?? []) {
+            if (remainingIds.has(label.id)) {
+              resolvedLabelPairs.add(`${label.key}=${label.value}`);
+              remainingIds.delete(label.id);
+            }
+          }
+          cursor = remainingIds.size > 0 && page?.hasNextPage ? page.nextCursor ?? null : null;
+        } while (cursor !== null && remainingIds.size > 0);
+      }
 
       const mappedNodes: Node[] = [];
       const mappedEdges: Edge[] = [];
       let savedTopologyState: TopologyState | null = null;
+      let stateLoadError: string | null = null;
 
       // Restore canonical state only when inventory labels are not filtering the graph.
-      if (!labels || labels.length === 0) {
+      if (!hasLabelFilter) {
         try {
           const framesResponse = await apiClient.get<TopologyState>("/api/v1/topology/state", { signal, params: { ownerUserId: filters.ownerUserId || undefined }, catalogRequest: true, catalogView: view });
           const candidateState = framesResponse.data;
@@ -506,23 +648,21 @@ export function useDependencyLogic() {
           });
         } catch (e) {
           console.error("Failed to fetch frames", e);
+          stateLoadError = getErrorMessage(e, "The saved graph state could not be loaded.");
         }
       }
 
       const rawData = data as any;
-      if ((!labels || labels.length === 0) && rawData.nodes && Array.isArray(rawData.nodes)) {
+      if (!hasLabelFilter && rawData.nodes && Array.isArray(rawData.nodes)) {
         rawData.nodes.forEach((n: any) => mappedNodes.push(n));
         rawData.edges?.forEach((e: any) => mappedEdges.push(e));
-      } else if (labels && labels.length > 0) {
+      } else if (hasLabelFilter) {
         // ── 3-Tier Nesting Algorithm (Khi có filter theo Label) ──
         const labelGroups = new Map<string, { labelName: string; frameId: string; servers: any[] }>();
 
         data.servers?.forEach((srv: any) => {
           const matchLabel = (srv.labels || []).find((l: any) =>
-            labels.includes(l.key) ||
-            labels.includes(l.value) ||
-            labels.includes(`${l.key}:${l.value}`) ||
-            labels.includes(`${l.key}=${l.value}`)
+            resolvedLabelPairs.has(`${l.key}=${l.value}`)
           );
           if (matchLabel) {
             const groupKey = `${matchLabel.key}=${matchLabel.value}`;
@@ -743,11 +883,11 @@ export function useDependencyLogic() {
 
       // Third-party services the projection returned. Nodes are built here rather than in
       // mapDependencyGraph because this function is the one that assembles `mappedNodes`.
-      (data.externalServices ?? []).forEach((service, serviceIndex) => {
+      (data.externalServices ?? []).forEach((service) => {
         mappedNodes.push({
           id: `external-${service.id}`,
           type: "externalServiceNode",
-          position: { x: 900, y: 120 + serviceIndex * 110 },
+          position: externalServiceColumnPlace(mappedNodes, freeExternalColumnRow(mappedNodes)),
           data: {
             service: {
               id: service.id,
@@ -783,6 +923,7 @@ export function useDependencyLogic() {
           },
         })),
         version: savedTopologyState?.version ?? 0,
+        loadError: stateLoadError,
       };
     } catch (err) {
       console.error("Failed to fetch dependency map", err);
@@ -791,32 +932,112 @@ export function useDependencyLogic() {
   }, [filters.ownerUserId, view]);
 
   // ── Fetch graph data with useQuery ────────────────────────────────────────
-  const { isLoading: isGraphLoading } = useQuery({
-    queryKey: ["catalog-graph", "dependency-map", graphScopeKey, selectedEnv, selectedDatacenter, selectedLabels],
+  const graphQueryKey = useMemo(
+    () => ["catalog-graph", "dependency-map", graphScopeKey, selectedEnv, selectedDatacenter, selectedLabels],
+    [graphScopeKey, selectedEnv, selectedDatacenter, selectedLabels],
+  );
+  const graphQueryKeyId = JSON.stringify(graphQueryKey);
+
+  const graphQuery = useQuery({
+    queryKey: graphQueryKey,
     queryFn: async ({ queryKey, signal }) => {
-      const [, , requestScope, env, dc, labels] = queryKey as [string, string, string, string, string, string[]];
+      const [, , , env, dc, labels] = queryKey as [string, string, string, string, string, string[]];
       const result = await fetchAndMapGraph(env, dc, labels, signal);
-
-      if (signal.aborted || activeGraphScopeRef.current !== requestScope) {
-        return result;
-      }
-
-      // Preserve nodes the operator dropped that the server does not know about yet.
-      // Without this a refetch (mount, refocus, palette load) wipes an external service
-      // the user just added, because the graph payload has no row for it.
-      setNodes((current) => {
-        const persisted = new Set(result.nodes.map((node) => node.id));
-        const unsaved = current.filter((node) => !persisted.has(node.id) && node.type === "externalServiceNode");
-        return unsaved.length === 0 ? result.nodes : [...result.nodes, ...unsaved];
-      });
-      setEdges(result.edges);
-      topologyVersionRef.current = result.version;
-      pendingChangesRef.current = emptyPendingChanges();
-
-      return result;
+      return { ...result, requestKey: JSON.stringify(queryKey) };
     },
     enabled: view === "mine" || sharedEnabled,
+    // A visit to the page reads the graph again: a cached answer may be drawn while the read is
+    // in flight, but only the answer to this visit's read is the base of a save.
+    staleTime: 0,
+    refetchOnMount: "always",
+    // A lost and restored network must not reload the graph over the canvas.
+    refetchOnReconnect: false,
+    // Every answer is its own object, so a refetch that repeats the same graph is still applied.
+    structuralSharing: false,
   });
+  const { isLoading: isGraphLoading, data: loadedGraph } = graphQuery;
+
+  const applyLoadedGraph = useCallback((result: LoadedGraph) => {
+    const loaded = { nodes: result.nodes, edges: result.edges };
+    const canvas = { nodes: nodesRef.current, edges: edgesRef.current };
+    // A reload of the same scope that carries the version the canvas is already based on is not a
+    // conflict: nobody else changed the graph, so the canvas keeps its layout and its deletions.
+    // A load for another scope or filter (a new layout) is not that reload and wins as before.
+    const sameGraph = lastAppliedKeyRef.current === result.requestKey;
+    const sameVersion = sameGraph && result.version === topologyVersionRef.current;
+    const merged = mergeUnsavedAdditions({ loaded, baseline: baselineGraphRef.current, canvas, sameVersion });
+    baselineGraphRef.current = { nodes: result.nodes, edges: result.edges };
+    nodesRef.current = merged.nodes;
+    edgesRef.current = merged.edges;
+    setNodes(merged.nodes);
+    setEdges(merged.edges);
+    topologyVersionRef.current = result.version;
+    lastAppliedKeyRef.current = result.requestKey;
+    // Pending scoped changes survive such a reload too, otherwise a kept move or deletion would
+    // never reach the next save.
+    if (!sameVersion) pendingChangesRef.current = emptyPendingChanges();
+    if (merged.dropped.length > 0) {
+      toast.error(merged.dropped.join(" "));
+    }
+  }, [setEdges, setNodes]);
+
+  useEffect(() => {
+    nodesRef.current = nodes;
+  }, [nodes]);
+
+  useEffect(() => {
+    edgesRef.current = edges;
+  }, [edges]);
+
+  useEffect(() => {
+    dragActiveRef.current = dragActive;
+  }, [dragActive]);
+
+  // A reload of the same scope (409, Auto-Map, refetch) is applied when a new answer arrives; a
+  // different scope starts over, so its first answer is applied even if it came from the cache.
+  useEffect(() => {
+    lastAppliedLoadRef.current = null;
+    pendingLoadRef.current = null;
+  }, [graphQueryKeyId]);
+
+  useEffect(() => {
+    if (!loadedGraph || loadedGraph.requestKey !== graphQueryKeyId) return;
+    const applied = lastAppliedLoadRef.current;
+    if (applied && applied.keyId === graphQueryKeyId && applied.graph === loadedGraph) return;
+    lastAppliedLoadRef.current = { keyId: graphQueryKeyId, graph: loadedGraph };
+    if (dragActiveRef.current) {
+      // The user is dragging a box or a connection: the newest answer waits for the drag to end
+      // instead of replacing the canvas under the pointer.
+      pendingLoadRef.current = loadedGraph;
+      return;
+    }
+    pendingLoadRef.current = null;
+    applyLoadedGraph(loadedGraph);
+  }, [applyLoadedGraph, graphQueryKeyId, loadedGraph]);
+
+  // A loaded graph that waited for a drag arrives here, after the refs above hold the canvas as
+  // the drag left it: its moved boxes, its new connection and its deletions.
+  useEffect(() => {
+    if (dragActive) return;
+    const pending = pendingLoadRef.current;
+    if (!pending) return;
+    pendingLoadRef.current = null;
+    applyLoadedGraph(pending);
+  }, [applyLoadedGraph, dragActive]);
+
+  const graphErrorMessage = graphQuery.error
+    ? getErrorMessage(graphQuery.error, "The dependency graph could not be loaded.")
+    : null;
+  const graphLoadError = graphErrorMessage ?? loadedGraph?.loadError ?? null;
+  const graphLoaded = loadedGraph !== undefined
+    && loadedGraph.requestKey === graphQueryKeyId
+    && graphQuery.isFetchedAfterMount
+    && !graphQuery.isFetching;
+  const canSaveGraph = graphLoaded && graphLoadError === null;
+
+  const retryGraphLoad = useCallback(async () => {
+    await graphQuery.refetch();
+  }, [graphQuery]);
 
   // Explicitly derived loading flag that clears once data is present or queries finish
   const isLoading = (isGraphLoading || isAppsLoading) && nodes.length === 0;
@@ -881,6 +1102,17 @@ export function useDependencyLogic() {
     [edges, isAuditor, nodes, setEdges, view]
   );
 
+  // ── Connection drag (start/end) ────────────────────────────────────────────
+  // React Flow reports the start and the end of a connection drag (including a cancelled one:
+  // Escape or a release on empty canvas), so a graph load that arrives meanwhile can wait.
+  const onConnectStart = useCallback(() => {
+    setIsConnecting(true);
+  }, []);
+
+  const onConnectEnd = useCallback(() => {
+    setIsConnecting(false);
+  }, []);
+
   // ── Drag-over canvas ───────────────────────────────────────────────────────
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
@@ -902,7 +1134,9 @@ export function useDependencyLogic() {
         setNodes((current) => current.concat({
           id: `external-${service.id}`,
           type: "externalServiceNode",
-          position: { x: dropPosition.x - 110, y: dropPosition.y - 30 },
+          // A drop never lands on another external service or on an item standing outside a box:
+          // such a drop takes the first free row of the external column instead.
+          position: droppedExternalPlace(current, { x: dropPosition.x - 110, y: dropPosition.y - 30 }),
           data: { service },
         } as Node));
         return;
@@ -912,34 +1146,63 @@ export function useDependencyLogic() {
       if (!appId) return;
 
       const app = availableApps.find((a) => a.id === appId);
-      if (!app || !hasDeploymentId(app.portMappingId) || nodes.some((node) => node.id === app.portMappingId)) return;
+      if (!app || !hasDeploymentId(app.portMappingId)) return;
 
-      const position = reactFlowInstance.screenToFlowPosition({
+      const existing = nodes.find((node) => node.id === app.portMappingId);
+      if (existing) {
+        toast.error(`"${app.appName}" is already on the canvas.`);
+        reactFlowInstance.fitView({ nodes: [{ id: existing.id }], duration: 500, padding: "50%" });
+        return;
+      }
+
+      const dropPoint = reactFlowInstance.screenToFlowPosition({
         x: event.clientX,
         y: event.clientY,
       });
 
-      const offsetX = 120;
-      const offsetY = 22;
-      const serversList = nodes.filter((n: any) => n.type === "serverNode");
-      let parentId: string | undefined;
-      let adjustedPosition = { x: position.x - offsetX, y: position.y - offsetY };
-
-      for (const srv of serversList) {
-        const srvData = srv.data as any;
-        if (
-          position.x >= srv.position.x &&
-          position.x <= srv.position.x + srvData.width &&
-          position.y >= srv.position.y &&
-          position.y <= srv.position.y + srvData.height
-        ) {
-          parentId = srv.id;
-          adjustedPosition = {
-            x: position.x - srv.position.x - offsetX,
-            y: position.y - srv.position.y - offsetY,
-          };
-          break;
+      // The innermost server box, group box or boundary frame under the drop point takes the app
+      // as its child, so the app moves with that box and keeps a position relative to it. Nested
+      // boxes resolve by depth: a box inside a frame wins over the frame.
+      const nodeById = new Map(nodes.map((node) => [node.id, node]));
+      const containers = nodes.filter((node) =>
+        node.type === "serverNode" || node.type === "groupNode" || node.type === "boundaryFrame");
+      let container: Node | undefined;
+      let containerDepth = -1;
+      for (const candidate of containers) {
+        const topLeft = absoluteNodePosition(candidate, nodeById);
+        if (!boxContainsPoint(topLeft, nodeSize(candidate), dropPoint)) continue;
+        const depth = nodeDepth(candidate, nodeById);
+        if (depth >= containerDepth) {
+          container = candidate;
+          containerDepth = depth;
         }
+      }
+
+      if (container?.type === "serverNode") {
+        const server = container.data?.server as { serverId?: string } | undefined;
+        const containerServerId = server?.serverId ?? container.id;
+        // An application lives on its own server; the API refuses the nested placement.
+        if (app.serverId && containerServerId && app.serverId !== containerServerId) {
+          toast.error(`"${app.appName}" belongs to another server and cannot be placed in this server box.`);
+          return;
+        }
+      }
+
+      let parentId: string | undefined;
+      let adjustedPosition = {
+        x: dropPoint.x - APP_DROP_OFFSET_X,
+        y: dropPoint.y - APP_DROP_OFFSET_Y,
+      };
+      if (container) {
+        const topLeft = absoluteNodePosition(container, nodeById);
+        const size = nodeSize(container);
+        const relativeX = dropPoint.x - topLeft.x - APP_DROP_OFFSET_X;
+        const relativeY = dropPoint.y - topLeft.y - APP_DROP_OFFSET_Y;
+        adjustedPosition = {
+          x: Math.min(Math.max(relativeX, 0), Math.max(0, size.width - APP_NODE_WIDTH)),
+          y: Math.min(Math.max(relativeY, 0), Math.max(0, size.height - APP_NODE_HEIGHT)),
+        };
+        parentId = container.id;
       }
 
       const newNode: Node = {
@@ -1049,10 +1312,33 @@ export function useDependencyLogic() {
       isExplicitFetchRef.current = false;
     }, 500);
   }, [queryClient, reactFlowInstance, selectedEnv, selectedDatacenter, selectedLabels, graphScopeKey]);
+  // ── Rearrange the canvas ──────────────────────────────────────────────────
+  // Lays every box out again on the canvas only: nothing is asked, nothing is stored until Save.
+  // In the shared view the moved nodes are recorded so the scoped save sends them.
+  const handleRearrange = useCallback(() => {
+    const current = nodesRef.current;
+    const arranged = rearrangeGraph(current);
+    if (isAuditor) {
+      arranged.forEach((node, index) => {
+        const before = current[index];
+        if (before && (before.position.x !== node.position.x || before.position.y !== node.position.y)) {
+          (pendingChangesRef.current.changedNodeIds as Set<string>).add(node.id);
+        }
+      });
+    }
+    nodesRef.current = arranged;
+    setNodes(arranged);
+    reactFlowInstance.fitView({ padding: 0.2, duration: 300 });
+  }, [isAuditor, reactFlowInstance, setNodes]);
+
   const handleSaveNetworkState = useCallback(async () => {
     if (!requireCompleteGraph()) return;
     if (!canEditGraph) {
       toast.error("You only have Viewer access to this graph.");
+      return;
+    }
+    if (!canSaveGraph) {
+      toast.error(graphLoadError ?? "The graph is still loading. Save again once the graph of this scope has loaded.");
       return;
     }
     setIsSyncing(true);
@@ -1075,30 +1361,39 @@ export function useDependencyLogic() {
           queryKey: ["catalog-graph", "dependency-map", graphScopeKey, selectedEnv, selectedDatacenter, selectedLabels],
         });
       } else {
+        const sentVersion = topologyVersionRef.current;
         const request: SaveTopologyState = {
-          ...toTopologyState(nodes, edges, topologyVersionRef.current),
+          ...toTopologyState(nodes, edges, sentVersion),
           ...buildDependencySyncRequest(nodes, edges),
-          version: topologyVersionRef.current,
+          version: sentVersion,
         };
         await apiClient.put("/api/v1/topology/state", request, { catalogRequest: true, catalogView: view });
-        topologyVersionRef.current += 1;
+        topologyVersionRef.current = sentVersion + 1;
+        // The graph that was just accepted is the base the next save and reload compare against.
+        // Only what the save really stored belongs there: an external service with no connection
+        // is not in the topology state, so it must still count as an unsaved addition after a
+        // reload instead of disappearing with the reload.
+        baselineGraphRef.current = { nodes: storedBaselineNodes(nodes, edges), edges };
+        pendingChangesRef.current = emptyPendingChanges();
       }
       toast.success("Network state saved successfully!");
     } catch (error: any) {
       console.error("Failed to save network state", error);
       if (error?.response?.status === 409) {
         pendingChangesRef.current = emptyPendingChanges();
-        await queryClient.invalidateQueries({
-          queryKey: ["catalog-graph", "dependency-map", graphScopeKey, selectedEnv, selectedDatacenter, selectedLabels],
-        });
-        toast.error("The graph changed. Latest state was reloaded; please retry your edit.");
+        // Read the latest graph, then put the user's additions back on it through the merge.
+        await graphQuery.refetch();
+        toast.error(CONFLICT_MESSAGE, { duration: Infinity });
       } else {
-        toast.error("Failed to save network state.");
+        const apiTitle: unknown = error?.response?.data?.title;
+        toast.error(typeof apiTitle === "string" && apiTitle.length > 0
+          ? apiTitle
+          : "Failed to save network state.");
       }
     } finally {
       setIsSyncing(false);
     }
-  }, [canEditGraph, edges, isAuditor, nodes, queryClient, requireCompleteGraph, selectedDatacenter, selectedEnv, selectedLabels, graphScopeKey, view]);
+  }, [canEditGraph, canSaveGraph, edges, graphLoadError, graphQuery, isAuditor, nodes, queryClient, requireCompleteGraph, selectedDatacenter, selectedEnv, selectedLabels, graphScopeKey, view]);
 
   return {
     nodes,
@@ -1134,6 +1429,9 @@ export function useDependencyLogic() {
     onPaneMouseMove,
     onPaneMouseUp,
     handleSaveNetworkState,
+    onConnectStart,
+    onConnectEnd,
+    handleRearrange,
     onReconnect,
     handleSync,
     isSyncing,
@@ -1143,6 +1441,9 @@ export function useDependencyLogic() {
     onNodeDragStop,
     canEditGraph,
     canCreateGraphStructure,
+    canSaveGraph,
+    graphLoadError,
+    retryGraphLoad,
   };
 }
 

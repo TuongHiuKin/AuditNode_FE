@@ -5,28 +5,43 @@ import {
   useReactFlow,
   type Node,
   type Edge,
+  type NodeChangeset,
 } from "@xyflow/react";
 import { useQuery } from "@tanstack/react-query";
 import apiClient from "@/shared/api/client";
+import { serializeCatalogParams } from "@/features/catalog/api/catalogApi";
 import { SelectedItem } from "@/features/dependency-graph/types";
 import type { DependencyMapResponse } from "@/features/dependency-graph/graphContract";
+import type { TopologyEmptyReason } from "@/features/dependency-graph/topology-types";
+import { serverNodeBox } from "@/features/dependency-graph/utils/topologyNodeSize";
 import { useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
+
+const FIT_VIEW_PADDING = "8%";
 
 export function useTopologyLogic() {
   const { view, sharedEnabled, filters } = useCatalogAccess();
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node>([]);
+  const [nodes, setNodes, applyNodeChanges] = useNodesState<Node>([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState<Edge>([]);
   const [selectedItem, setSelectedItem] = useState<SelectedItem>({ type: null, id: null });
   const [rightPanelData, setRightPanelData] = useState<any>(null);
 
-  const [selectedEnv, setSelectedEnv] = useState("Development");
+  const [selectedEnv, setSelectedEnv] = useState("All");
   const [selectedDatacenter, setSelectedDatacenter] = useState("All");
   const [appSearchQuery, setAppSearchQuery] = useState("");
   const [selectedLabels, setSelectedLabels] = useState<string[]>([]);
+  // Why the map of this visit has no server to draw, set when that visit's answer reaches the canvas.
+  const [emptyState, setEmptyState] = useState<TopologyEmptyReason | null>(null);
 
   const reactFlowInstance = useReactFlow();
   const activeScopeRef = useRef(`${view}:${filters.ownerUserId ?? "all"}`);
   activeScopeRef.current = `${view}:${filters.ownerUserId ?? "all"}`;
+
+  // Fold choices the user made during this visit, by server id. A server nobody touched keeps
+  // the default its data asks for, so one that gains applications opens by itself.
+  const foldChoicesRef = useRef<Map<string, boolean>>(new Map());
+  // The filter key whose map is already in view, and the key still waiting for its nodes.
+  const fittedKeyRef = useRef<string | null>(null);
+  const pendingFitKeyRef = useRef<string | null>(null);
 
   useEffect(() => {
     setNodes([]);
@@ -34,7 +49,32 @@ export function useTopologyLogic() {
     setSelectedItem({ type: null, id: null });
     setRightPanelData(null);
     setAppSearchQuery("");
+    setEmptyState(null);
+    foldChoicesRef.current.clear();
+    fittedKeyRef.current = null;
+    pendingFitKeyRef.current = null;
   }, [view, filters.ownerUserId, setEdges, setNodes]);
+
+  // A click on a server card reaches us as a replace change carrying the whole node. Remember
+  // that one server's fold choice before the change is applied.
+  const onNodesChange = useCallback(
+    (changes: NodeChangeset<Node>) => {
+      for (const change of changes) {
+        if (change.type !== "replace") continue;
+        const item = change.item;
+        if (item.type !== "topologyServerNode") continue;
+        const next = (item.data as { isExpanded?: unknown } | undefined)?.isExpanded;
+        if (typeof next !== "boolean") continue;
+        const current = nodes.find((node) => node.id === item.id);
+        const expandedNow = (current?.data as { isExpanded?: unknown } | undefined)?.isExpanded;
+        if (typeof expandedNow === "boolean" && expandedNow !== next) {
+          foldChoicesRef.current.set(item.id, next);
+        }
+      }
+      applyNodeChanges(changes);
+    },
+    [applyNodeChanges, nodes],
+  );
 
   // ── Highlighting Logic based on Search ───────────────────────────────
   useEffect(() => {
@@ -159,7 +199,9 @@ export function useTopologyLogic() {
     const externals = currentNodes.filter(n => n.type === "topologyExternalServiceNode");
 
     const GRID_GAP = 60;
-    const COLUMNS = 3;
+    // Three columns while the map is short; a larger inventory gets a wider grid so the whole
+    // picture keeps roughly the shape of the canvas instead of one tall column.
+    const COLUMNS = Math.max(3, Math.ceil(Math.sqrt(servers.length * 1.6)));
     let currentRowHeight = 0;
     let currentX = 0;
     let currentY = 0;
@@ -167,8 +209,14 @@ export function useTopologyLogic() {
 
     const layoutedServers = servers.map((srv, index) => {
       const data = srv.data as any;
-      const width = data.isExpanded ? (data.width || 400) : 280;
-      const height = data.isExpanded ? (data.height || 200) : 80;
+      const appCount = Array.isArray(data.apps)
+        ? data.apps.length
+        : typeof data.appCount === "number"
+          ? data.appCount
+          : 0;
+      const box = serverNodeBox(appCount, Boolean(data.isExpanded));
+      const width = box.width;
+      const height = box.height;
 
       if (index > 0 && index % COLUMNS === 0) {
         currentX = 0;
@@ -224,13 +272,15 @@ export function useTopologyLogic() {
   }, [nodes, performLayout, setNodes]);
 
   // ── Fetch graph data ──────────────────────────────────────────────────────
-  const { isLoading: isGraphLoading, refetch } = useQuery({
+  const { isLoading: isGraphLoading, isFetching, refetch } = useQuery({
     queryKey: ["catalog-graph", "topology-inventory-map", view, filters.ownerUserId ?? "all", selectedEnv, selectedDatacenter, selectedLabels],
     staleTime: 0, // Ensure data is considered stale immediately for fresh fetches
     enabled: view === "mine" || sharedEnabled,
     queryFn: async ({ queryKey, signal }) => {
       const [, , requestView, ownerUserId, environment, datacenterId, labels] = queryKey as [string, string, string, string, string, string, string[]];
       try {
+        // A cached answer may still be shown while this load runs; claim nothing until it lands.
+        setEmptyState(null);
         const response = await apiClient.get<DependencyMapResponse>(
           "/api/v1/topology/map",
           {
@@ -238,9 +288,10 @@ export function useTopologyLogic() {
               environment: environment === "All" ? undefined : environment,
               datacenterId: datacenterId === "All" ? undefined : datacenterId,
               ownerUserId: ownerUserId === "all" ? undefined : ownerUserId,
-              labels,
+              labelIds: labels.length > 0 ? labels : undefined,
             },
             signal,
+            paramsSerializer: serializeCatalogParams,
             catalogRequest: true,
             catalogView: requestView as "mine" | "shared",
           }
@@ -267,8 +318,10 @@ export function useTopologyLogic() {
           }));
 
           const appCount = apps.length;
-          const rows = Math.ceil(appCount / 2);
-          const expandedHeight = Math.max(200, 100 + rows * 72 + 16);
+          // A server with applications opens on arrival; one without stays a compact card. A
+          // choice the user made on this server wins over that default on every later load.
+          const isExpanded = foldChoicesRef.current.get(serverNodeId) ?? appCount > 0;
+          const box = serverNodeBox(appCount, isExpanded);
 
           mappedNodes.push({
             id: serverNodeId,
@@ -284,9 +337,9 @@ export function useTopologyLogic() {
               },
               apps,        // Embed apps data directly
               appCount,
-              isExpanded: false,
-              width: 280,
-              height: 80
+              isExpanded,
+              width: box.width,
+              height: box.height
             },
           });
         });
@@ -319,15 +372,39 @@ export function useTopologyLogic() {
         if (signal.aborted || activeScopeRef.current !== `${requestView}:${ownerUserId}`) {
           return { nodes: layoutedNodes, edges: mappedEdges };
         }
+        const holdsNoServer = !mappedNodes.some((node) => node.type === "topologyServerNode");
+        const filtersNarrowTheMap =
+          environment !== "All" || datacenterId !== "All" || labels.length > 0;
+        setEmptyState(
+          holdsNoServer ? (filtersNarrowTheMap ? "no-matches" : "no-servers") : null,
+        );
+        pendingFitKeyRef.current = `${requestView}|${ownerUserId}|${environment}|${datacenterId}|${labels.join(",")}`;
         setNodes(layoutedNodes);
         setEdges(mappedEdges);
         return { nodes: layoutedNodes, edges: mappedEdges };
       } catch (err) {
+        // A failed load says nothing about the catalog; it must not leave an old claim behind.
+        setEmptyState(null);
         console.error("Failed to fetch topology inventory", err);
         throw err;
       }
     },
   });
+
+  // Fit the view once per filter combination, as soon as that map is on screen. A refetch, a fold
+  // or a search leaves the view where the user put it; a new environment, datacenter or label set
+  // frames its own map.
+  useEffect(() => {
+    if (nodes.length === 0) return;
+    const key = pendingFitKeyRef.current;
+    if (!key || fittedKeyRef.current === key) return;
+    const timer = window.setTimeout(() => {
+      fittedKeyRef.current = key;
+      pendingFitKeyRef.current = null;
+      reactFlowInstance.fitView({ padding: FIT_VIEW_PADDING, duration: 0 });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [nodes, reactFlowInstance]);
 
   const onNodeDoubleClick = useCallback((event: React.MouseEvent, node: Node) => {
     if (node.type === "topologyServerNode") {
@@ -351,7 +428,8 @@ export function useTopologyLogic() {
     onSelectionChange,
     onNodeDoubleClick,
     refetch,
-    isLoading: isGraphLoading && nodes.length === 0,
+    isLoading: nodes.length === 0 && (isGraphLoading || isFetching),
+    emptyState,
     selectedItem,
     setSelectedItem,
     rightPanelData,

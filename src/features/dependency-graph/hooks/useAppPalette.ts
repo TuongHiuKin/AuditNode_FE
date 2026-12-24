@@ -12,7 +12,8 @@ type CatalogDeployment = NonNullable<CatalogApplication["servers"]>[number];
  * point outside the infrastructure, which is the whole reason the entity exists.
  */
 export function useAppPalette() {
-  const applications = useCatalogPages("applications");
+  // The palette lists every application the owner can drag in, whatever the table filter says.
+  const applications = useCatalogPages("applications", { ignoreLabelFilter: true });
   const availableApps: PaletteApp[] = applications.items.flatMap((application) => (application.servers ?? [])
     .filter((deployment: CatalogDeployment) => Boolean(deployment.portMappingId))
     .map((deployment: CatalogDeployment) => ({

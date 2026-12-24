@@ -84,7 +84,9 @@ test("an owner enables HTTP probing on a port mapping", async ({ page }) => {
 
   await page.getByRole("link", { name: "Applications", exact: true }).click();
   await expect(page.getByText("Probe target")).toBeVisible({ timeout: 15000 });
-  await page.getByTitle("Edit").first().click();
+  const row = page.locator("main tbody tr", { hasText: "Probe target" }).first();
+  await row.getByRole("button", { name: "Edit" }).click();
+  await row.getByRole("button", { name: "More details" }).click();
 
   await page.getByRole("radio", { name: /probe-host/i }).check();
   const enable = page.getByLabel("Enable probing");

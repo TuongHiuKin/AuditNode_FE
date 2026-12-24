@@ -181,7 +181,10 @@ test.describe('Inventory journey', () => {
     await createServer(request, owner, datacenter.id, { hostname: 'ui02-target' });
     await loginUi(page, owner.account);
     await openRegister(page, 'New Application');
-    await expect(modal(page).locator('#serverId option').filter({ hasText: 'ui02-target' })).toHaveCount(1);
+    const serverField = modal(page).getByRole('combobox', { name: 'Select Server' });
+    await expect(serverField).toHaveAttribute('role', 'combobox');
+    await serverField.fill('ui02-target');
+    await expect(modal(page).getByRole('option', { name: /ui02-target/ })).toBeVisible();
   });
 
   test('deleting a server that hosts an application warns about the cascade first', async ({ page, request }) => {
