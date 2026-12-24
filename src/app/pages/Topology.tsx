@@ -76,7 +76,7 @@ function TopologyContent() {
     <div className="flex h-full w-full bg-background overflow-hidden relative font-body">
       <div className="flex flex-col h-full overflow-hidden relative flex-1 min-w-0">
         {/* Top Utility Bar */}
-        <div className="bg-surface/90 backdrop-blur-md border-b border-border flex items-center justify-between px-8 pt-8 pb-3 z-10 shrink-0">
+        <div className="bg-surface/90 backdrop-blur-md border-b border-border flex flex-wrap items-center justify-between gap-2 px-3 md:px-6 py-2 md:min-h-16 md:py-1 z-10 shrink-0">
           <FilterBar
             selectedEnv={selectedEnv}
             setSelectedEnv={setSelectedEnv}
@@ -90,7 +90,7 @@ function TopologyContent() {
             onSelectResult={handleSelectResult}
           />
           
-          <div className="text-[10px] font-bold text-muted-foreground bg-surface/50 px-3 h-[34px] rounded-lg border border-border uppercase tracking-widest flex items-center gap-2 font-label">
+          <div className="text-[10px] font-bold text-muted-foreground bg-surface/50 px-3 h-[34px] rounded-lg border border-border uppercase tracking-widest flex items-center gap-2 font-label shrink-0">
             <Network size={14} className="text-primary-strong" />
             Total Assets: {countUniqueTopologyServers(nodes)}
           </div>

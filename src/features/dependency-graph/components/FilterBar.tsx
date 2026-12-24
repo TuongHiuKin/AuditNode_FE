@@ -59,8 +59,8 @@ export function FilterBar({
   ];
 
   return (
-    <div className="flex gap-4 items-center">
-      <div className="flex gap-2 items-center">
+    <div className="flex flex-wrap gap-4 items-center min-w-0">
+      <div className="flex flex-wrap gap-2 items-center">
         <Dropdown
           label="Environment"
           value={selectedEnv}
