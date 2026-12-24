@@ -4,6 +4,8 @@ import { Layout } from "@/app/components/Layout";
 import { LoginPage } from "@/app/pages/LoginPage";
 import { RegisterPage } from "@/app/pages/RegisterPage";
 import { ProtectedRoute } from "@/app/components/ProtectedRoute";
+import { useAuth } from "@/shared/auth/AuthContext";
+import { startPagePath } from "@/shared/auth/startPage";
 
 const InventoryLayout = lazy(() => import("@/app/pages/InventoryLayout")
   .then((module) => ({ default: module.InventoryLayout })));
@@ -17,6 +19,15 @@ const AdminUsers = lazy(() => import("@/app/pages/AdminUsers").then((module) => 
 const ExternalServices = lazy(() => import("@/app/pages/ExternalServices").then((module) => ({ default: module.ExternalServices })));
 const AdminUserDetail = lazy(() => import("@/app/pages/AdminUserDetail").then((module) => ({ default: module.AdminUserDetail })));
 const PublicSharePage = lazy(() => import("@/features/public-share/PublicSharePage").then((module) => ({ default: module.PublicSharePage })));
+
+/**
+ * "/" and an unknown address land on the start page of the signed-in role. The route sits behind
+ * ProtectedRoute, so nothing redirects while the session is still being restored.
+ */
+function StartPage() {
+  const { roles } = useAuth();
+  return <Navigate to={startPagePath(roles)} replace />;
+}
 
 function lazyRoute(element: ReactNode) {
   return (
@@ -42,7 +53,7 @@ export const router = createBrowserRouter([
       </ProtectedRoute>
     ),
     children: [
-      { index: true, element: <Navigate to="/inventory" replace /> },
+      { index: true, element: <StartPage /> },
       {
         path: "inventory",
         element: lazyRoute(<InventoryLayout />),

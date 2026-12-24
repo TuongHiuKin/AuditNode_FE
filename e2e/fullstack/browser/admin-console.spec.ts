@@ -11,23 +11,28 @@ async function token(request: APIRequestContext, who: "systemAdmin" | "owner" | 
 }
 
 test.describe("Administration console", () => {
-  test("a SystemAdmin sees only the administration navigation", async ({ page }) => {
+  test("a SystemAdmin starts on the administration page and sees both navigation groups", async ({ page }) => {
     await loginAs(page, "systemAdmin");
+    await expect(page).toHaveURL(/\/admin\/users$/);
 
     await expect(page.getByRole("link", { name: /^users$/i })).toBeVisible({ timeout: 15_000 });
 
-    // Catalog navigation is for ordinary users; an administrator must not see it.
-    await expect(page.getByRole("link", { name: /^inventory$/i })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: /topology map/i })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: /^dependencies$/i })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: /external services/i })).toHaveCount(0);
+    // An administrator reaches the administration pages and the work pages.
+    await expect(page.getByText("Administration", { exact: true })).toBeVisible();
+    await expect(page.getByText("Infrastructure", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^inventory$/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /topology map/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /^dependencies$/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /external services/i })).toBeVisible();
   });
 
-  test("an ordinary user does not see the administration section", async ({ page }) => {
+  test("an ordinary user starts on the inventory page and does not see the administration section", async ({ page }) => {
     await loginAs(page, "owner");
+    await expect(page).toHaveURL(/\/inventory\/servers$/);
 
     await expect(page.getByRole("link", { name: /^inventory$/i })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByRole("link", { name: /^users$/i })).toHaveCount(0);
+    await expect(page.getByText("Administration", { exact: true })).toHaveCount(0);
   });
 
   test("the admin user page shows the catalog read-only and a sharing tab", async ({ page, request }) => {

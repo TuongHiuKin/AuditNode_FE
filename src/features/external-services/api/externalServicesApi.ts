@@ -39,6 +39,21 @@ export const EXTERNAL_SERVICE_KINDS = [
   "Other",
 ] as const;
 
+/** One-line explanation of each suggested kind, shown next to the stored value in the Type choice. */
+export const EXTERNAL_SERVICE_KIND_HINTS: Record<(typeof EXTERNAL_SERVICE_KINDS)[number], string> = {
+  SaaS: "hosted software",
+  "REST API": "HTTP JSON service",
+  "SOAP API": "XML web service",
+  Database: "managed or shared database",
+  SMTP: "mail relay",
+  "Message broker": "queue or event stream",
+  "File transfer": "SFTP, FTP or object storage",
+  Other: "anything not listed",
+};
+
+/** The environment choices a service can be recorded in. A stored value outside this list stays selectable. */
+export const EXTERNAL_SERVICE_ENVIRONMENTS = ["Production", "Staging", "Development"] as const;
+
 export async function fetchExternalServices(search?: string): Promise<ExternalService[]> {
   const response = await apiClient.get<ExternalService[]>(API_ENDPOINTS.EXTERNAL_SERVICES.BASE, {
     params: search ? { search } : undefined,
