@@ -1,4 +1,5 @@
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within, act } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MemoryRouter } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -19,6 +20,7 @@ vi.mock("react-router", async () => {
 vi.mock("@/shared/api/client", () => ({
   default: {
     get: vi.fn(),
+    put: vi.fn(),
     interceptors: {
       request: { use: vi.fn(), eject: vi.fn() },
       response: { use: vi.fn(), eject: vi.fn() },
@@ -435,3 +437,293 @@ describe("AppTable Reproduction", () => {
 });
 
 
+
+describe("AppTable row editing", () => {
+  const capabilities = (overrides: Record<string, boolean> = {}) => ({
+    canRead: true,
+    canEditProperties: true,
+    canCreate: true,
+    canDelete: true,
+    canChangeLabels: true,
+    canChangeOwner: false,
+    canManageGrants: true,
+    ...overrides,
+  });
+
+  const checkout = {
+    id: "app-1",
+    appCode: "APP-001",
+    appName: "Checkout web",
+    ownerTeam: "Payments",
+    risk: "High",
+    icon: "shopping-cart",
+    techStack: "React 18",
+    servers: [],
+    labels: [{ key: "tier", value: "core" }],
+    ownerUserId: "owner-1",
+    effectivePermission: "owner",
+    sharedLabelIds: [],
+    capabilities: capabilities(),
+  };
+
+  const reporting = {
+    id: "app-2",
+    appCode: "APP-002",
+    appName: "Reporting",
+    ownerTeam: "Insights",
+    risk: "Low",
+    icon: "bar-chart",
+    techStack: "Vue 3",
+    servers: [],
+    labels: [],
+    ownerUserId: "owner-2",
+    effectivePermission: "viewer",
+    sharedLabelIds: [],
+    capabilities: capabilities({ canEditProperties: false, canCreate: false, canDelete: false, canChangeLabels: false }),
+  };
+
+  let apps: (typeof checkout | typeof reporting)[] = [];
+  let onEditClick = vi.fn();
+
+  const mockCatalog = () => {
+    vi.mocked(apiClient.get).mockImplementation(async (url: string) => {
+      if (url === "/api/v1/applications") return { data: apps };
+      return { data: [] };
+    });
+  };
+
+  const renderTable = () => {
+    const queryClient = createTestQueryClient();
+    render(
+      <QueryClientProvider client={queryClient}>
+        <MemoryRouter>
+          <AppTable
+            onEditClick={onEditClick}
+            onMigrateClick={vi.fn()}
+            onDeleteClick={vi.fn()}
+            onSelectResult={vi.fn()}
+            onClearFilter={vi.fn()}
+          />
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return { queryClient };
+  };
+
+  /** An application row in table order; row 0 is the header. */
+  const rowAt = (index: number) => screen.getAllByRole("row")[index + 1] as HTMLElement;
+
+  const openEdit = async (user: ReturnType<typeof userEvent.setup>, index: number) => {
+    await user.click(within(rowAt(index)).getByRole("button", { name: "Edit" }));
+  };
+
+  const storedPayload = {
+    ownerTeam: "Payments",
+    risk: "High",
+    icon: "shopping-cart",
+    techStack: "React 18",
+    labels: null,
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    apps = [{ ...checkout }, { ...reporting }];
+    onEditClick = vi.fn();
+    vi.mocked(apiClient.put).mockReset().mockResolvedValue(undefined as never);
+    mockCatalog();
+  });
+
+  it("turns the row into its fields when Edit is clicked and puts the focus on the first one", async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await waitFor(() => expect(screen.getByText("Checkout web")).toBeDefined());
+
+    await openEdit(user, 0);
+
+    const row = rowAt(0);
+    expect(within(row).getByLabelText(/name/i)).toHaveValue("Checkout web");
+    expect(within(row).getByLabelText(/owner/i)).toHaveValue("Payments");
+    expect(within(row).getByLabelText(/risk/i)).toHaveValue("High");
+    expect(within(row).getByRole("button", { name: "Save" })).toBeVisible();
+    expect(within(row).getByRole("button", { name: "Cancel" })).toBeVisible();
+    await waitFor(() => expect(within(row).getByLabelText(/name/i)).toHaveFocus());
+  });
+
+  it("saves the edited name and sends every field it did not edit unchanged", async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await waitFor(() => expect(screen.getByText("Checkout web")).toBeDefined());
+
+    await openEdit(user, 0);
+    const name = within(rowAt(0)).getByLabelText(/name/i);
+    await user.clear(name);
+    await user.type(name, "Checkout web EU");
+    await user.click(within(rowAt(0)).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalledTimes(1));
+    expect(apiClient.put).toHaveBeenCalledWith(
+      "/api/v1/applications/app-1",
+      expect.objectContaining({ appName: "Checkout web EU", ...storedPayload }),
+    );
+    await waitFor(() => expect(within(rowAt(0)).queryByRole("button", { name: "Save" })).toBeNull());
+    expect(within(rowAt(0)).getByRole("button", { name: "Edit" })).toBeVisible();
+  });
+
+  it("cancels the row without sending anything and shows the stored values again", async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await waitFor(() => expect(screen.getByText("Checkout web")).toBeDefined());
+
+    await openEdit(user, 0);
+    const name = within(rowAt(0)).getByLabelText(/name/i);
+    await user.clear(name);
+    await user.type(name, "Checkout web typo");
+    await user.click(within(rowAt(0)).getByRole("button", { name: "Cancel" }));
+
+    expect(apiClient.put).not.toHaveBeenCalled();
+    expect(within(rowAt(0)).queryByRole("button", { name: "Save" })).toBeNull();
+    expect(within(rowAt(0)).queryByDisplayValue("Checkout web typo")).toBeNull();
+    expect(within(rowAt(0)).getByText("Checkout web")).toBeVisible();
+  });
+
+  it("saves on Enter without clicking Save", async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await waitFor(() => expect(screen.getByText("Checkout web")).toBeDefined());
+
+    await openEdit(user, 0);
+    const name = within(rowAt(0)).getByLabelText(/name/i);
+    await waitFor(() => expect(name).toHaveFocus());
+    await user.clear(name);
+    await user.type(name, "Checkout web EU");
+    await user.keyboard("{Enter}");
+
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalledTimes(1));
+    expect(apiClient.put).toHaveBeenCalledWith(
+      "/api/v1/applications/app-1",
+      expect.objectContaining({ appName: "Checkout web EU", ...storedPayload }),
+    );
+  });
+
+  it("cancels on Escape and hands the focus back to the Edit button", async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await waitFor(() => expect(screen.getByText("Checkout web")).toBeDefined());
+
+    await openEdit(user, 0);
+    const name = within(rowAt(0)).getByLabelText(/name/i);
+    await waitFor(() => expect(name).toHaveFocus());
+    await user.clear(name);
+    await user.type(name, "Checkout web typo");
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(within(rowAt(0)).queryByRole("button", { name: "Save" })).toBeNull());
+    expect(apiClient.put).not.toHaveBeenCalled();
+    await waitFor(() => expect(within(rowAt(0)).getByRole("button", { name: "Edit" })).toHaveFocus());
+  });
+
+  it("keeps the row open with what was typed and shows the reason when the save is refused", async () => {
+    vi.mocked(apiClient.put).mockRejectedValueOnce(new Error("Owner team is not allowed to change."));
+    const user = userEvent.setup();
+    renderTable();
+    await waitFor(() => expect(screen.getByText("Checkout web")).toBeDefined());
+
+    await openEdit(user, 0);
+    const name = within(rowAt(0)).getByLabelText(/name/i);
+    await user.clear(name);
+    await user.type(name, "Checkout web EU");
+    await user.click(within(rowAt(0)).getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByText("Owner team is not allowed to change.")).toBeVisible();
+    expect(within(rowAt(0)).getByLabelText(/name/i)).toHaveValue("Checkout web EU");
+    expect(within(rowAt(0)).getByRole("button", { name: "Save" })).toBeVisible();
+    await waitFor(() => expect(within(rowAt(0)).getByLabelText(/name/i)).toHaveFocus());
+  });
+
+  it("keeps the row open with what was typed when the list reloads underneath it", async () => {
+    const user = userEvent.setup();
+    const { queryClient } = renderTable();
+    await waitFor(() => expect(screen.getByText("Checkout web")).toBeDefined());
+
+    await openEdit(user, 0);
+    const name = within(rowAt(0)).getByLabelText(/name/i);
+    await user.clear(name);
+    await user.type(name, "Checkout web EU");
+
+    apps = [
+      { ...checkout, appName: "Checkout web reloaded", ownerTeam: "Platform", risk: "Critical", techStack: "React 19" },
+      { ...reporting },
+    ];
+    await act(async () => {
+      await queryClient.invalidateQueries();
+    });
+
+    expect(within(rowAt(0)).getByLabelText(/name/i)).toHaveValue("Checkout web EU");
+    await waitFor(() => {
+      expect(within(rowAt(0)).getByLabelText(/owner/i)).toHaveValue("Platform");
+      expect(within(rowAt(0)).getByLabelText(/risk/i)).toHaveValue("Critical");
+    });
+    expect(within(rowAt(0)).getByRole("button", { name: "Save" })).toBeVisible();
+    await user.click(within(rowAt(0)).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(apiClient.put).toHaveBeenCalledTimes(1));
+    expect(apiClient.put).toHaveBeenCalledWith(
+      "/api/v1/applications/app-1",
+      expect.objectContaining({
+        appName: "Checkout web EU",
+        ownerTeam: "Platform",
+        risk: "Critical",
+        icon: "shopping-cart",
+        techStack: "React 19",
+        labels: null,
+      }),
+    );
+  });
+
+  it("does not fold or react to a click on the row while it is being edited", async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await waitFor(() => expect(screen.getByText("Checkout web")).toBeDefined());
+
+    await openEdit(user, 0);
+    fireEvent.click(rowAt(0));
+    fireEvent.click(within(rowAt(0)).getByLabelText(/name/i));
+
+    expect(screen.queryByText("DEPLOYED SERVERS")).toBeNull();
+    expect(within(rowAt(0)).getByRole("button", { name: "Save" })).toBeVisible();
+  });
+
+  it("leaves a row without edit rights as text and offers no fields", async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await waitFor(() => expect(screen.getByText("Reporting")).toBeDefined());
+
+    const row = rowAt(1);
+    const edit = within(row).getByRole("button", { name: "Edit" });
+    expect(edit).toBeDisabled();
+    expect(edit).toHaveAccessibleDescription("You do not have permission to do this.");
+    await user.click(edit);
+
+    expect(within(row).queryByRole("button", { name: "Save" })).toBeNull();
+    expect(within(row).queryByLabelText(/name/i)).toBeNull();
+    expect(within(row).getByText("Reporting")).toBeVisible();
+  });
+
+  it("opens the drawer for the row being edited from More details and keeps what was typed", async () => {
+    const user = userEvent.setup();
+    renderTable();
+    await waitFor(() => expect(screen.getByText("Checkout web")).toBeDefined());
+
+    await openEdit(user, 0);
+    const name = within(rowAt(0)).getByLabelText(/name/i);
+    await user.clear(name);
+    await user.type(name, "Checkout web EU");
+    expect(onEditClick).not.toHaveBeenCalled();
+
+    await user.click(within(rowAt(0)).getByRole("button", { name: "More details" }));
+
+    expect(onEditClick).toHaveBeenCalledWith("app-1", "APP");
+    expect(within(rowAt(0)).getByLabelText(/name/i)).toHaveValue("Checkout web EU");
+    expect(within(rowAt(0)).getByRole("button", { name: "Save" })).toBeVisible();
+  });
+});
