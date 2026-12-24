@@ -24,7 +24,9 @@ import { getErrorMessage } from "@/shared/utils/errorUtils";
 import {
   buildDependencySyncRequest,
   buildTopologyCommandBatch,
+  droppedExternalPlace,
   externalServiceColumnPlace,
+  freeExternalColumnRow,
   hasDeploymentId,
   mapDependencyGraph,
   mergeUnsavedAdditions,
@@ -852,11 +854,11 @@ export function useDependencyLogic() {
 
       // Third-party services the projection returned. Nodes are built here rather than in
       // mapDependencyGraph because this function is the one that assembles `mappedNodes`.
-      (data.externalServices ?? []).forEach((service, serviceIndex) => {
+      (data.externalServices ?? []).forEach((service) => {
         mappedNodes.push({
           id: `external-${service.id}`,
           type: "externalServiceNode",
-          position: externalServiceColumnPlace(mappedNodes, serviceIndex),
+          position: externalServiceColumnPlace(mappedNodes, freeExternalColumnRow(mappedNodes)),
           data: {
             service: {
               id: service.id,
@@ -1103,7 +1105,9 @@ export function useDependencyLogic() {
         setNodes((current) => current.concat({
           id: `external-${service.id}`,
           type: "externalServiceNode",
-          position: { x: dropPosition.x - 110, y: dropPosition.y - 30 },
+          // A drop never lands on another external service or on an item standing outside a box:
+          // such a drop takes the first free row of the external column instead.
+          position: droppedExternalPlace(current, { x: dropPosition.x - 110, y: dropPosition.y - 30 }),
           data: { service },
         } as Node));
         return;

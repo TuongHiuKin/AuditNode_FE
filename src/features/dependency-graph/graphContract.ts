@@ -170,6 +170,10 @@ export function isExternalServiceNode(node: Node): boolean {
 const EXTERNAL_COLUMN_GAP = 120;
 const EXTERNAL_COLUMN_TOP = 120;
 const EXTERNAL_ROW_STEP = 110;
+const APP_NODE_WIDTH = 240;
+const APP_NODE_HEIGHT = 44;
+const EXTERNAL_NODE_WIDTH = 220;
+const EXTERNAL_NODE_HEIGHT = 64;
 const BOX_NODE_TYPES = new Set(["serverNode", "groupNode", "boundaryFrame"]);
 
 /** A node's box size, measured size first, the way the canvas reads it. */
@@ -215,6 +219,73 @@ export function externalServiceColumnPlace(nodes: Node[], rowIndex: number): { x
     farthestRight = Math.max(farthestRight, place.x + boxSize(node).width);
   }
   return { x: farthestRight + EXTERNAL_COLUMN_GAP, y: EXTERNAL_COLUMN_TOP + rowIndex * EXTERNAL_ROW_STEP };
+}
+
+/** The size a node is drawn with: the fixed app and external sizes, the measured box first otherwise. */
+function renderedNodeSize(node: Node): { width: number; height: number } {
+  if (node.type === "appNode") return { width: APP_NODE_WIDTH, height: APP_NODE_HEIGHT };
+  if (node.type === "externalServiceNode") return { width: EXTERNAL_NODE_WIDTH, height: EXTERNAL_NODE_HEIGHT };
+  return boxSize(node);
+}
+
+type FlowBox = { x: number; y: number; width: number; height: number };
+
+function boxesOverlap(left: FlowBox, right: FlowBox): boolean {
+  const epsilon = 0.5;
+  return left.x < right.x + right.width - epsilon
+    && left.x + left.width > right.x + epsilon
+    && left.y < right.y + right.height - epsilon
+    && left.y + left.height > right.y + epsilon;
+}
+
+/**
+ * The boxes an external service may not be dropped on: the other external services and the
+ * applications or restricted resources standing outside a box.
+ */
+function columnOccupants(nodes: Node[]): FlowBox[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return nodes.flatMap<FlowBox>((node) => {
+    const standsInTheColumn = node.type === "externalServiceNode"
+      || ((node.type === "appNode" || node.type === "restricted") && !node.parentId);
+    if (!standsInTheColumn) return [];
+    const place = absoluteFlowPosition(node, byId);
+    return [{ x: place.x, y: place.y, ...renderedNodeSize(node) }];
+  });
+}
+
+/**
+ * The first row of the column that keeps a clear margin: its 220 x 64 box touches no other
+ * external service box and no application or restricted resource standing outside a box.
+ * The column place itself comes from `externalServiceColumnPlace`; a row whose box would cover
+ * one of those nodes is skipped.
+ */
+export function freeExternalColumnRow(nodes: Node[]): number {
+  const columnX = externalServiceColumnPlace(nodes, 0).x;
+  const occupied = columnOccupants(nodes);
+  let row = 0;
+  for (;;) {
+    const candidate: FlowBox = {
+      x: columnX,
+      y: EXTERNAL_COLUMN_TOP + row * EXTERNAL_ROW_STEP,
+      width: EXTERNAL_NODE_WIDTH,
+      height: EXTERNAL_NODE_HEIGHT,
+    };
+    if (!occupied.some((box) => boxesOverlap(candidate, box))) return row;
+    row += 1;
+  }
+}
+
+/**
+ * Where an external service dropped at `preferred` stands: a drop aimed at the external column
+ * takes the first free row of that column, so it never lands on a saved service or on an item
+ * standing there; any other drop stays under the pointer.
+ */
+export function droppedExternalPlace(nodes: Node[], preferred: { x: number; y: number }): { x: number; y: number } {
+  const columnX = externalServiceColumnPlace(nodes, 0).x;
+  const aimedAtColumn = preferred.x < columnX + EXTERNAL_NODE_WIDTH
+    && preferred.x + EXTERNAL_NODE_WIDTH > columnX;
+  if (!aimedAtColumn) return preferred;
+  return externalServiceColumnPlace(nodes, freeExternalColumnRow(nodes));
 }
 
 export function mapDependencyGraph(data: DependencyMapResponse): { nodes: GraphNode[]; edges: Edge[] } {
@@ -296,11 +367,11 @@ export function mapDependencyGraph(data: DependencyMapResponse): { nodes: GraphN
   // Rebuild third-party nodes from the projection so a reload restores what the operator
   // saved. A saved place comes back through `restoreTopologyState`; until one is saved they
   // stand in the column beside the farthest box.
-  (data.externalServices ?? []).forEach((service, index) => {
+  (data.externalServices ?? []).forEach((service) => {
     nodes.push({
       id: `external-${service.id}`,
       type: "externalServiceNode",
-      position: externalServiceColumnPlace(nodes, index),
+      position: externalServiceColumnPlace(nodes, freeExternalColumnRow(nodes)),
       data: {
         service: {
           id: service.id,
@@ -659,10 +730,11 @@ export function restoreTopologyState(
   const restoredIds = new Set(nodes.map((node) => node.id));
   const liveExternals = liveGraph.nodes.filter((node) => node.type === "externalServiceNode");
   const unplacedExternals = liveExternals.filter((node) => !restoredIds.has(node.id));
-  const placedExternals = unplacedExternals.map((node, index) => ({
-    ...node,
-    position: externalServiceColumnPlace(nodes, index),
-  }));
+  const placedExternals: Node[] = [];
+  for (const node of unplacedExternals) {
+    const row = freeExternalColumnRow([...nodes, ...placedExternals]);
+    placedExternals.push({ ...node, position: externalServiceColumnPlace(nodes, row) });
+  }
   const mergedNodes = [...nodes, ...placedExternals];
   if (liveExternals.length > 0) {
     const externalIds = new Set(liveExternals.map((node) => node.id));
@@ -705,6 +777,11 @@ function isBoxNode(node: Node): boolean {
   return BOX_NODE_TYPES.has(node.type ?? "");
 }
 
+/** An application or a restricted resource: a node laid out in rows, inside a box or on its own. */
+function isRowItem(node: Node): boolean {
+  return node.type === "appNode" || node.type === "restricted";
+}
+
 /** The node with the size it is drawn at; a stale measured size would win over the new one. */
 function resizeBox(node: Node, size: { width: number; height: number }): Node {
   const resized: Node = {
@@ -721,13 +798,20 @@ function resizeBox(node: Node, size: { width: number; height: number }): Node {
 /**
  * Lays the graph out again: servers in a grid, applications in rows inside their server, groups
  * and frames around their content, external services in the column beside the farthest box.
- * Every node keeps its id, its parent and its data; nothing is saved until Save.
+ * Applications and restricted resources that stand inside a group or frame get rows of their own
+ * below the child boxes; those that stand outside every box form an own block below the grid.
+ * External services take the first free row of the column. Every node keeps its id, its parent
+ * and its data; nothing is saved until Save.
  */
 export function rearrangeGraph(nodes: Node[]): Node[] {
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const childrenOf = (id: string) => nodes.filter((node) => node.parentId === id);
   const boxesOf = (id: string) => childrenOf(id).filter(isBoxNode);
-  const appsOf = (id: string) => childrenOf(id).filter((node) => node.type === "appNode");
+  const rowItemsOf = (id: string) => childrenOf(id).filter(isRowItem);
+  const itemHeight = (node: Node) => (node.type === "appNode" ? APP_NODE_HEIGHT : boxSize(node).height);
+  const itemsHeight = (items: Node[]) => items.length === 0
+    ? 0
+    : (items.length - 1) * REARRANGE_APP_STEP + Math.max(...items.map(itemHeight));
 
   const sizes = new Map<string, { width: number; height: number }>();
   const boxSizeOf = (node: Node): { width: number; height: number } => {
@@ -735,23 +819,31 @@ export function rearrangeGraph(nodes: Node[]): Node[] {
     if (known) return known;
     let size: { width: number; height: number };
     if (node.type === "serverNode") {
-      size = { width: SERVER_BOX_WIDTH, height: serverBoxHeight(appsOf(node.id).length) };
+      const items = rowItemsOf(node.id);
+      size = {
+        width: SERVER_BOX_WIDTH,
+        height: Math.max(serverBoxHeight(items.length), REARRANGE_APP_TOP + itemsHeight(items)),
+      };
     } else {
-      const children = boxesOf(node.id);
-      if (children.length === 0) {
+      const childBoxes = boxesOf(node.id);
+      const items = rowItemsOf(node.id);
+      if (childBoxes.length === 0 && items.length === 0) {
         const own = boxSize(node);
         size = {
           width: Math.max(own.width, SERVER_BOX_WIDTH),
           height: Math.max(own.height, SERVER_BOX_MIN_HEIGHT),
         };
       } else {
-        const childSizes = children.map(boxSizeOf);
-        const contentWidth = childSizes.reduce((total, child) => total + child.width, 0)
-          + (children.length - 1) * REARRANGE_BOX_GAP;
-        const contentHeight = Math.max(...childSizes.map((child) => child.height));
+        const childSizes = childBoxes.map(boxSizeOf);
+        const boxesWidth = childSizes.reduce((total, child) => total + child.width, 0)
+          + Math.max(0, childBoxes.length - 1) * REARRANGE_BOX_GAP;
+        const boxesHeight = Math.max(0, ...childSizes.map((child) => child.height));
+        const gapAboveItems = boxesHeight > 0 && items.length > 0 ? REARRANGE_BOX_GAP : 0;
+        const contentWidth = Math.max(boxesWidth, items.length > 0 ? APP_NODE_WIDTH : 0);
         size = {
           width: contentWidth + 2 * REARRANGE_CONTAINER_PADDING_X,
-          height: contentHeight + REARRANGE_CONTAINER_PADDING_TOP + REARRANGE_CONTAINER_PADDING_BOTTOM,
+          height: boxesHeight + gapAboveItems + itemsHeight(items)
+            + REARRANGE_CONTAINER_PADDING_TOP + REARRANGE_CONTAINER_PADDING_BOTTOM,
         };
       }
     }
@@ -762,25 +854,29 @@ export function rearrangeGraph(nodes: Node[]): Node[] {
   const placed = new Map<string, Node>();
   const placeChildren = (parent: Node) => {
     const children = childrenOf(parent.id);
+    const childBoxes = children.filter(isBoxNode);
+    const items = children.filter(isRowItem);
     let cursor = REARRANGE_CONTAINER_PADDING_X;
-    for (const child of children.filter(isBoxNode)) {
+    let boxesHeight = 0;
+    for (const child of childBoxes) {
       const size = boxSizeOf(child);
       placed.set(child.id, {
         ...resizeBox(child, size),
         position: { x: cursor, y: REARRANGE_CONTAINER_PADDING_TOP },
       });
       cursor += size.width + REARRANGE_BOX_GAP;
+      boxesHeight = Math.max(boxesHeight, size.height);
       placeChildren(child);
     }
-    children
-      .filter((child) => child.type === "appNode")
-      .forEach((app, index) => {
-        placed.set(app.id, {
-          ...app,
-          position: { x: REARRANGE_APP_X, y: REARRANGE_APP_TOP + index * REARRANGE_APP_STEP },
-          measured: undefined,
-        });
+    const itemsTop = REARRANGE_CONTAINER_PADDING_TOP
+      + (boxesHeight > 0 && items.length > 0 ? boxesHeight + REARRANGE_BOX_GAP : 0);
+    items.forEach((item, index) => {
+      placed.set(item.id, {
+        ...item,
+        position: { x: REARRANGE_APP_X, y: itemsTop + index * REARRANGE_APP_STEP },
+        measured: undefined,
       });
+    });
   };
 
   // A box whose parent is not a box of its own starts a new cell of the grid.
@@ -801,6 +897,7 @@ export function rearrangeGraph(nodes: Node[]): Node[] {
   for (let row = 0; row < rowCount; row += 1) {
     rowTops.push(row === 0 ? REARRANGE_START_Y : rowTops[row - 1] + rowHeights[row - 1] + REARRANGE_ROW_GAP);
   }
+  let gridBottom = REARRANGE_START_Y;
   roots.forEach((root, index) => {
     const column = index % columns;
     const row = Math.floor(index / columns);
@@ -811,16 +908,32 @@ export function rearrangeGraph(nodes: Node[]): Node[] {
         y: rowTops[row],
       },
     });
+    gridBottom = Math.max(gridBottom, rowTops[row] + rootSizes[index].height);
     placeChildren(root);
   });
 
+  // Applications and restricted resources standing outside every box get an own block below the
+  // grid, one row each, clear of every box and of the external column.
+  const looseItems = nodes.filter((node) => isRowItem(node)
+    && (!node.parentId || !byId.has(node.parentId) || !isBoxNode(byId.get(node.parentId)!)));
+  const looseTop = roots.length > 0 ? gridBottom + REARRANGE_ROW_GAP : REARRANGE_START_Y;
+  looseItems.forEach((item, index) => {
+    placed.set(item.id, {
+      ...item,
+      position: { x: REARRANGE_START_X, y: looseTop + index * REARRANGE_APP_STEP },
+      measured: undefined,
+    });
+  });
+
   const arranged = nodes.map((node) => placed.get(node.id) ?? node);
-  let rowIndex = 0;
+  const withoutExternals = arranged.filter((node) => node.type !== "externalServiceNode");
+  const placedExternals: Node[] = [];
   return arranged.map((node) => {
     if (node.type !== "externalServiceNode") return node;
-    const place = externalServiceColumnPlace(arranged, rowIndex);
-    rowIndex += 1;
-    return { ...node, position: place, measured: undefined };
+    const row = freeExternalColumnRow([...withoutExternals, ...placedExternals]);
+    const next = { ...node, position: externalServiceColumnPlace(withoutExternals, row), measured: undefined };
+    placedExternals.push(next);
+    return next;
   });
 }
 
