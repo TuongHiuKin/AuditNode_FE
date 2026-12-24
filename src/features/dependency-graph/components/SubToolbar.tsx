@@ -9,6 +9,8 @@ interface SubToolbarProps {
   isPaletteOpen?: boolean;
   canEditGraph: boolean;
   canAddNodes: boolean;
+  /** False while the graph of the scope is loading or could not be read: a save has no base yet. */
+  canSaveGraph?: boolean;
 }
 
 export function SubToolbar({ 
@@ -19,6 +21,7 @@ export function SubToolbar({
   isPaletteOpen = false,
   canEditGraph,
   canAddNodes,
+  canSaveGraph = true,
 }: SubToolbarProps) {
 
   return (
@@ -47,9 +50,11 @@ export function SubToolbar({
 
       <Button 
         onClick={onSync} 
-        disabled={isSyncing || !canEditGraph}
+        disabled={isSyncing || !canEditGraph || !canSaveGraph}
         variant="primary"
-        title={!canEditGraph ? "You do not have permission to do this." : undefined}
+        title={!canEditGraph
+          ? "You do not have permission to do this."
+          : !canSaveGraph ? "The graph of this scope is still loading." : undefined}
       >
         {isSyncing ? (
           <Loader2 size={16} className="animate-spin" />
