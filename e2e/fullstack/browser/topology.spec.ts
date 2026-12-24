@@ -120,7 +120,13 @@ test.describe("Topology inventory", () => {
       ).toBe(false);
 
       await openTopology(page, session.account);
-      await expect(page.getByTestId("external-service-node").filter({ hasText: name })).toHaveCount(0, { timeout: 20_000 });
+      const node = page.getByTestId("external-service-node").filter({ hasText: name });
+      // The page opens on All environments, so the Staging service is on the map first.
+      await expect(node).toBeVisible({ timeout: 20_000 });
+      // Narrowing to Production is what has to hide it.
+      await page.getByRole("button", { name: "Environment", exact: true }).click();
+      await page.getByRole("button", { name: "Production", exact: true }).click();
+      await expect(node).toHaveCount(0, { timeout: 20_000 });
     });
   });
 
