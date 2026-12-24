@@ -12,6 +12,8 @@ import { LabelFilterDropdown } from "@/features/catalog/components/LabelFilterDr
 import type { ApplicationResponse } from "@/shared/api/applicationTypes";
 import { useCatalogPages } from "@/features/catalog/api/useCatalogPages";
 import type { CatalogApplication } from "@/features/catalog/api/catalogApi";
+import { useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
+import { getErrorMessage } from "@/shared/utils/errorUtils";
 import { ROW_SWITCH_NOTICE, useRowEdit, type RowEditor, type RowSubmit } from "@/shared/hooks/useRowEdit";
 import { ApplicationService } from "@/services/applicationService";
 import {
@@ -88,10 +90,11 @@ export function AppTable({
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState("");
   const [riskFilter, setRiskFilter] = useState("All");
-  const [selectedLabelKeys, setSelectedLabelKeys] = useState<string[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { view, filters, setFilters } = useCatalogAccess();
+  const labelIds = filters.labelIds ?? [];
   const catalogApps = useCatalogPages("applications");
   const apps = catalogApps.items.map((app) => ({ ...app, description: app.techStack })) as AppRow[];
   const { isLoading, isFetching, isError: isLoadError, hasNextPage, fetchNextPage, isFetchingNextPage } = catalogApps;
@@ -173,11 +176,6 @@ export function AppTable({
     setRiskFilter(value);
   };
 
-  const handleLabelFilterChange = (keys: string[]) => {
-    if (blockedByOpenRow()) return;
-    setSelectedLabelKeys(keys);
-  };
-
   const loadMore = () => {
     if (blockedByOpenRow()) return;
     void fetchNextPage();
@@ -197,12 +195,9 @@ export function AppTable({
         app.ownerTeam?.toLowerCase().includes(searchQuery.toLowerCase()) ||
         app.risk?.toLowerCase().includes(searchQuery.toLowerCase());
 
-      const matchesLabels = selectedLabelKeys.length === 0 || 
-        selectedLabelKeys.some((value) => (app.labels ?? []).some((label) => label.value === value));
-
-      return matchesRisk && matchesSearch && matchesLabels;
+      return matchesRisk && matchesSearch;
     });
-  }, [apps, searchQuery, riskFilter, filterId, selectedLabelKeys]);
+  }, [apps, searchQuery, riskFilter, filterId]);
 
   const allIdsOnPage = useMemo(() => filteredApps.map((app: AppRow) => app.id!).filter(Boolean), [filteredApps]);
   const isAllSelected = allIdsOnPage.length > 0 && allIdsOnPage.every((id: string) => selectedIds.includes(id));
@@ -277,8 +272,8 @@ export function AppTable({
             
             <div className="w-full md:w-auto">
               <LabelFilterDropdown
-                selectedKeys={selectedLabelKeys}
-                onChange={handleLabelFilterChange}
+                selectedKeys={labelIds}
+                onChange={(labelIds) => setFilters({ labelIds })}
               />
             </div>
           </>
@@ -357,8 +352,19 @@ export function AppTable({
             <tbody className="divide-y divide-border/50">
               {filteredApps.length === 0 && !editor ? (
                 <tr>
-                  <td colSpan={isSelectionMode ? 8 : 7} className="px-6 py-12 text-center text-sm text-muted-foreground italic">
-                    {searchQuery ? "No applications match your search." : "No applications found. Check your backend connection."}
+                  <td colSpan={isSelectionMode ? 6 : 5} className="px-6 py-12 text-center text-sm text-muted-foreground italic">
+                    {catalogApps.isError
+                      ? <span className="inline-flex items-center gap-2">
+                          {`Could not load applications: ${getErrorMessage(catalogApps.error, "The server may be unreachable.")}`}
+                          {labelIds.length > 0 && <button type="button" onClick={() => setFilters({ labelIds: [] })} className="text-primary-strong underline underline-offset-2">Clear labels</button>}
+                        </span>
+                      : labelIds.length > 0 && apps.length === 0
+                        ? <span className="inline-flex items-center gap-2">No applications match these labels.
+                            <button type="button" onClick={() => setFilters({ labelIds: [] })} className="text-primary-strong underline underline-offset-2">Clear labels</button>
+                          </span>
+                        : apps.length > 0
+                          ? (hasNextPage ? "No applications match the current filters. More rows can be loaded." : "No applications match the current filters.")
+                          : searchQuery ? "No applications match your search." : "No applications found. Check your backend connection."}
                   </td>
                 </tr>
               ) : (

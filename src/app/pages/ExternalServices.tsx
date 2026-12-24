@@ -12,6 +12,7 @@ import {
 } from "@/features/external-services/api/externalServicesApi";
 import { useExternalServices } from "@/features/external-services/api/useExternalServices";
 import { useRowEdit } from "@/shared/hooks/useRowEdit";
+import { FieldLabel } from "@/shared/ui/FieldLabel";
 
 type ServiceDraft = Record<
   "name" | "kind" | "environment" | "provider" | "endpoint" | "protocol" | "port",
@@ -86,15 +87,6 @@ function describeSaveError(error: unknown): string {
   }
   if (error instanceof Error && error.message) return error.message;
   return "Unable to save the external service.";
-}
-
-function FieldLabel({ htmlFor, name, required }: { htmlFor: string; name: string; required?: boolean }) {
-  return (
-    <label htmlFor={htmlFor} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-      {name}
-      {required && <span aria-hidden="true" className="text-destructive"> *</span>}
-    </label>
-  );
 }
 
 interface RowEditorProps {

@@ -195,13 +195,14 @@ function layoutServer(
   };
 }
 
-function mockLayoutApi(servers: unknown[], onMapCall?: () => void) {
+function mockLayoutApi(servers: unknown[], onMapCall?: () => void, labels: Array<{ id: string; key: string; value: string }> = []) {
   vi.mocked(apiClient.get).mockImplementation((url: string) => {
     if (url === "/api/v1/topology/map") {
       onMapCall?.();
       return Promise.resolve({ data: { servers, connections: [] } });
     }
     if (url === "/api/v1/topology/state") return Promise.resolve({ data: { nodes: [], edges: [] } });
+    if (url === "/api/v1/labels") return Promise.resolve({ data: { items: labels, nextCursor: null, hasNextPage: false } });
     if (url === "/api/v1/applications" || url === "/api/v1/servers" || url === "/api/v1/datacenters") {
       return Promise.resolve({ data: { items: [], nextCursor: null, hasNextPage: false } });
     }
@@ -562,6 +563,9 @@ describe("useDependencyLogic", () => {
       if (url === "/api/v1/topology/state") {
         return Promise.resolve({ data: { nodes: [], edges: [] } });
       }
+      if (url === "/api/v1/labels") {
+        return Promise.resolve({ data: { items: [{ id: "lbl-tier-database", key: "tier", value: "database" }], nextCursor: null, hasNextPage: false } });
+      }
       return Promise.reject(new Error("Unknown URL: " + url));
     });
 
@@ -572,7 +576,7 @@ describe("useDependencyLogic", () => {
     });
 
     act(() => {
-      result.current.setSelectedLabels(["database"]);
+      result.current.setSelectedLabels(["lbl-tier-database"]);
     });
 
     await waitFor(() => {
@@ -669,18 +673,22 @@ describe("useDependencyLogic", () => {
   it("lays out servers and label frames without overlap after auto-map in the label layout", async () => {
     const web = [{ key: "tier", value: "web" }];
     const data = [{ key: "tier", value: "data" }];
+    const labels = [
+      { id: "lbl-tier-web", key: "tier", value: "web" },
+      { id: "lbl-tier-data", key: "tier", value: "data" },
+    ];
     const servers = [
       layoutServer("srv-1", 10, web),
       layoutServer("srv-2", 4, web),
       layoutServer("srv-3", 3, data),
       layoutServer("srv-4", 1, data),
     ];
-    mockLayoutApi(servers);
+    mockLayoutApi(servers, undefined, labels);
 
     const { result } = renderHook(() => useDependencyLogic(), { wrapper });
     await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "serverNode")).toHaveLength(4));
 
-    act(() => { result.current.setSelectedLabels(["tier=web", "tier=data"]); });
+    act(() => { result.current.setSelectedLabels(["lbl-tier-web", "lbl-tier-data"]); });
 
     await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "boundaryFrame")).toHaveLength(2));
     await waitFor(() => expect(result.current.nodes.filter((node) => node.type === "appNode")).toHaveLength(18));

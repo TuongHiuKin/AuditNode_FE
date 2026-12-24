@@ -4,26 +4,34 @@ import { toast } from "sonner";
 import type { CatalogLabel } from "@/shared/catalog/types";
 import { buildPublicShareUrl, type CreatedShareLink, type GrantPermission } from "@/features/label-sharing/api/labelSharing";
 import { useLabelGrants, useLabelSharingMutations, useShareLinks, useShareOptions } from "@/features/label-sharing/api/useLabelSharing";
+import { useCatalogPages } from "@/features/catalog/api/useCatalogPages";
 
 const LINK_SESSION_KEY = "auditnode.activeViewerLink";
 
-export function ShareLabelModal({ open, onOpenChange, labels }: { open: boolean; onOpenChange: (open: boolean) => void; labels: CatalogLabel[] }) {
+export function ShareLabelModal({ open, onOpenChange, labels }: { open: boolean; onOpenChange: (open: boolean) => void; labels?: CatalogLabel[] }) {
   const [labelId, setLabelId] = useState("");
   const [search, setSearch] = useState("");
   const [userId, setUserId] = useState("");
   const [permission, setPermission] = useState<GrantPermission>("viewer");
   const [ownerShareConfirmed, setOwnerShareConfirmed] = useState(false);
   const [activeLink, setActiveLink] = useState<(CreatedShareLink & { labelId: string; url: string }) | null>(null);
+  // The dialog owns its label choice and can page beyond the first page; a caller may still
+  // hand in the labels it already holds.
+  const labelsQuery = useCatalogPages("labels", { ignoreOwnerFilter: true, enabled: open && !labels });
+  const shareableLabels = useMemo(
+    () => (labels ?? labelsQuery.items).filter((label) => label.capabilities.canManageGrants),
+    [labels, labelsQuery.items],
+  );
   const grants = useLabelGrants(labelId || null);
   const options = useShareOptions(labelId || null, search);
   const links = useShareLinks(labelId || null);
   const mutations = useLabelSharingMutations(labelId || null);
-  const selectedLabel = useMemo(() => labels.find((label) => label.id === labelId), [labelId, labels]);
+  const selectedLabel = useMemo(() => shareableLabels.find((label) => label.id === labelId), [labelId, shareableLabels]);
 
   useEffect(() => {
-    if (!open || labelId || labels.length === 0) return;
-    setLabelId(labels[0].id);
-  }, [labelId, labels, open]);
+    if (!open || labelId || shareableLabels.length === 0) return;
+    setLabelId(shareableLabels[0].id);
+  }, [labelId, shareableLabels, open]);
   useEffect(() => {
     const stored = sessionStorage.getItem(LINK_SESSION_KEY);
     if (!stored) return;
@@ -51,14 +59,15 @@ export function ShareLabelModal({ open, onOpenChange, labels }: { open: boolean;
     <section role="dialog" aria-modal="true" aria-labelledby="share-label-title" className="w-full max-w-2xl rounded-xl border border-border bg-panel p-5 shadow-2xl">
       <header className="mb-4 flex items-start justify-between">
         <div><h2 id="share-label-title" className="font-semibold text-foreground">Share a label</h2><p className="text-xs text-muted-foreground">Editors must be existing users. Public links are Viewer-only.</p></div>
-        <button aria-label="Close share dialog" className="rounded p-1 text-muted-foreground hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-primary" onClick={() => onOpenChange(false)}><X size={18} /></button>
+        <button aria-label="Close" className="rounded p-1 text-muted-foreground hover:bg-surface-hover focus-visible:ring-2 focus-visible:ring-primary" onClick={() => onOpenChange(false)}><X size={18} /></button>
       </header>
       <div className="grid gap-4">
         <label className="grid gap-1 text-xs text-muted-foreground">Label
           <select aria-label="Label to share" value={labelId} onChange={(event) => { setLabelId(event.target.value); setUserId(""); setOwnerShareConfirmed(false); }} className="rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground">
-            {labels.map((label) => <option key={label.id} value={label.id}>{label.key}: {label.value}{label.isProtected ? " 🔒" : ""}</option>)}
+            {shareableLabels.map((label) => <option key={label.id} value={label.id}>{label.key}: {label.value}{label.isProtected ? " 🔒" : ""}</option>)}
           </select>
         </label>
+        {!labels && labelsQuery.hasNextPage && <button type="button" onClick={() => void labelsQuery.fetchNextPage()} disabled={labelsQuery.isFetchingNextPage} className="w-fit rounded-lg border border-border px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground disabled:opacity-50">{labelsQuery.isFetchingNextPage ? "Loading labels…" : "Load more labels"}</button>}
         {ownerWarning && <div role="alert" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs text-warning">
           <p>This protected Owner label shares every current and future resource owned by you.</p>
           <label className="mt-2 flex items-center gap-2 font-semibold"><input type="checkbox" checked={ownerShareConfirmed} onChange={(event) => setOwnerShareConfirmed(event.target.checked)} />I understand the full-catalog scope</label>
