@@ -351,7 +351,7 @@ describe("the Record external service dialog", () => {
     );
     const user = userEvent.setup();
     renderPage();
-    const box = await openDialog(user);
+    await openDialog(user);
     await fillDialog(user, { name: "Payments gateway" });
 
     const submit = within(dialog()).getByRole("button", { name: /^record service$/i });
