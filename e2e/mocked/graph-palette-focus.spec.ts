@@ -152,6 +152,34 @@ async function readBarAndControls(page: Page): Promise<BarGeometry> {
   });
 }
 
+/**
+ * Waits until the palette drawer has come to rest. It slides in over 300 ms, and its box is
+ * already at x >= 0 while it is still travelling: measured in Chromium and WebKit, the first
+ * non-negative x arrives at about 60 ms while the drawer only stands at 256 px after about
+ * 320 ms. A fixed wait after that poll therefore measured a moving panel on a slower runner.
+ */
+async function waitForPaletteAtRest(page: Page): Promise<void> {
+  const panel = page.locator('[role="group"][aria-label="Palette items"]').locator("..");
+  let previous = await panel.boundingBox();
+  let still = 0;
+  await expect
+    .poll(
+      async () => {
+        const current = await panel.boundingBox();
+        const unchanged = !!current && !!previous
+          && Math.abs(current.x - previous.x) < 0.5
+          && Math.abs(current.y - previous.y) < 0.5
+          && Math.abs(current.width - previous.width) < 0.5
+          && Math.abs(current.height - previous.height) < 0.5;
+        previous = current;
+        still = unchanged ? still + 1 : 0;
+        return still >= 2;
+      },
+      { timeout: 5000, intervals: [80], message: "the App Palette came to rest" },
+    )
+    .toBe(true);
+}
+
 test.describe("Closed App Palette", () => {
   test("stays out of the tab order and out of the accessibility tree", async ({ page }) => {
     await openDependencyCanvas(page, DESKTOP);
@@ -216,7 +244,7 @@ test.describe("Open App Palette at tablet and phone width", () => {
       await expect
         .poll(async () => (await list.boundingBox())?.x ?? -1, { timeout: 5000 })
         .toBeGreaterThanOrEqual(0);
-      await page.waitForTimeout(400);
+      await waitForPaletteAtRest(page);
 
       const geometry = await readBarAndControls(page);
       expect(geometry.error, geometry.error ?? "").toBeNull();
@@ -239,7 +267,11 @@ test.describe("Open App Palette at tablet and phone width", () => {
       }
       expect(findings, `problems with the open palette at ${viewport.width}x${viewport.height}`).toEqual([]);
 
-      const closeButton = page.getByRole("button", { name: "Close", exact: true });
+      // At phone width the navigation drawer carries a close button of its own, so the
+      // palette's close button is searched inside the palette.
+      const closeButton = list
+        .locator("..")
+        .getByRole("button", { name: "Close", exact: true });
       await expect(closeButton).toBeVisible();
       await closeButton.click();
       await expect(list).toHaveCount(0);
