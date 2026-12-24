@@ -27,9 +27,9 @@ test.describe("External services", () => {
     await page.goto("/external-services");
     await expect(page.getByRole("heading", { name: "External services" })).toBeVisible();
 
-    await page.getByLabel("Service name").fill(name);
-    await page.getByLabel("Service kind").selectOption("SaaS");
-    await page.getByLabel("Environment").fill("E2E");
+    await page.getByLabel("Name").fill(name);
+    await page.getByLabel("Type").selectOption("SaaS");
+    await page.getByLabel("Environment").selectOption("Staging");
     await page.getByLabel("Provider").fill("Stripe, Inc.");
     await page.getByLabel("Endpoint").fill("https://api.stripe.com");
     await page.getByLabel("Protocol").fill("HTTPS");
@@ -62,8 +62,8 @@ test.describe("External services", () => {
     await loginAs(page, "owner");
     await page.goto("/external-services");
 
-    await page.getByLabel("Service name").fill(name);
-    await page.getByLabel("Environment").fill("E2E");
+    await page.getByLabel("Name").fill(name);
+    await page.getByLabel("Environment").selectOption("Staging");
     await page.getByRole("button", { name: /record service/i }).click();
 
     await expect(page.getByText(/already recorded a service with this name/i)).toBeVisible({ timeout: 15_000 });
