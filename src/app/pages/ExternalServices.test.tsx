@@ -7,9 +7,9 @@ import { ExternalServices } from "@/app/pages/ExternalServices";
 import { EXTERNAL_SERVICE_KINDS, type ExternalService } from "@/features/external-services/api/externalServicesApi";
 
 /**
- * The External services page: full width with visible labels, and a service is edited in its
- * own row instead of through the new-service form at the top. jsdom has no layout, so the
- * widths are measured in `e2e/mocked/external-services-page.spec.ts`; here the page's fields,
+ * The External services page: full width with a bar above the table, the create form in a
+ * dialog opened from that bar, and a service edited in its own row. jsdom has no layout, so the
+ * widths are measured in `e2e/mocked/external-services-page.spec.ts`; here the dialog's fields,
  * their names and the row-edit contract are pinned.
  */
 
@@ -84,8 +84,25 @@ function escapeRegExp(value: string) {
 }
 
 /** The visible label element carrying this field's name (it may also carry the required mark). */
-function fieldLabel(name: string): HTMLLabelElement {
-  return screen.getByText(new RegExp(`^${name}\\b`), { selector: "label" }) as HTMLLabelElement;
+function fieldLabel(container: HTMLElement, name: string): HTMLLabelElement {
+  return within(container).getByText(new RegExp(`^${name}\\b`), { selector: "label" }) as HTMLLabelElement;
+}
+
+/** Clicks the bar's Record service button and returns the dialog it opened. */
+async function openCreateDialog(): Promise<HTMLElement> {
+  const user = userEvent.setup();
+  await user.click(screen.getByRole("button", { name: "Record service" }));
+  return screen.getByRole("dialog", { name: "Record external service" });
+}
+
+/** The bar that holds the search box and the Record service button. */
+function pageBar(): HTMLElement {
+  const search = screen.getByPlaceholderText("Search name, kind or provider");
+  const button = screen.getByRole("button", { name: "Record service" });
+  let bar = search.parentElement;
+  while (bar && !bar.contains(button)) bar = bar.parentElement;
+  expect(bar, "no element holds both the search box and the Record service button").not.toBeNull();
+  return bar as HTMLElement;
 }
 
 /** Service rows in table order; the first row (index 0) is the header row. */
@@ -125,32 +142,35 @@ describe("External services page header", () => {
   });
 });
 
-describe("new external service form", () => {
-  it("gives every field a visible label above a control it names", () => {
+describe("the create dialog", () => {
+  it("gives every field a visible label above a control it names", async () => {
     renderPage();
+    const box = await openCreateDialog();
     for (const name of FIELDS) {
-      const label = fieldLabel(name);
+      const label = fieldLabel(box, name);
       expect(label, `no visible label for ${name}`).toBeVisible();
-      const control = screen.getByLabelText(new RegExp(`^${name}\\b`));
+      const control = within(box).getByLabelText(new RegExp(`^${name}\\b`));
       expect(control, `no control named by the ${name} label`).toBeVisible();
     }
   });
 
-  it("marks the required fields and leaves the optional ones unmarked", () => {
+  it("marks the required fields and leaves the optional ones unmarked", async () => {
     renderPage();
+    const box = await openCreateDialog();
     for (const name of REQUIRED) {
-      expect(fieldLabel(name).textContent ?? "", `${name} must be marked as required`).toMatch(
+      expect(fieldLabel(box, name).textContent ?? "", `${name} must be marked as required`).toMatch(
         /(\*|\brequired\b)/i,
       );
     }
     for (const name of OPTIONAL) {
-      expect(fieldLabel(name).textContent ?? "", `${name} is optional`).not.toMatch(/(\*|\brequired\b)/i);
+      expect(fieldLabel(box, name).textContent ?? "", `${name} is optional`).not.toMatch(/(\*|\brequired\b)/i);
     }
   });
 
-  it("explains each type option while keeping the stored value", () => {
+  it("explains each type option while keeping the stored value", async () => {
     renderPage();
-    const type = screen.getByLabelText(/^Type\b/) as HTMLSelectElement;
+    const box = await openCreateDialog();
+    const type = within(box).getByLabelText(/^Type\b/) as HTMLSelectElement;
     const options = Array.from(type.querySelectorAll("option"));
     expect(options.map((option) => option.value)).toEqual([...EXTERNAL_SERVICE_KINDS]);
     for (const option of options) {
@@ -161,9 +181,10 @@ describe("new external service form", () => {
     }
   });
 
-  it("offers Production, Staging and Development as the environment choices", () => {
+  it("offers Production, Staging and Development as the environment choices", async () => {
     renderPage();
-    const environment = screen.getByLabelText(/^Environment\b/) as HTMLSelectElement;
+    const box = await openCreateDialog();
+    const environment = within(box).getByLabelText(/^Environment\b/) as HTMLSelectElement;
     expect(environment.tagName, "Environment is still a free-text input").toBe("SELECT");
     const values = Array.from(environment.querySelectorAll("option"))
       .map((option) => option.value)
@@ -171,11 +192,14 @@ describe("new external service form", () => {
     expect(values).toEqual(["Production", "Staging", "Development"]);
   });
 
-  it("lets the form and the table use the full width of the page", () => {
+  it("lets the bar and the table use the full width of the page", () => {
     const { container } = renderPage();
-    const form = container.querySelector("form") as HTMLFormElement;
-    expect(form, "the new-service fields are not inside a form").not.toBeNull();
-    expect(form.className, "the form still caps its width").not.toMatch(/\bmax-w-/);
+    const bar = pageBar();
+    expect(bar.className, "the bar still caps its width").not.toMatch(/\bmax-w-/);
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(bar.parentElement, "the bar sits inside a narrower column than the page root").toBe(
+      heading.parentElement,
+    );
     const table = container.querySelector("table") as HTMLTableElement;
     expect(table, "the services table is not rendered").not.toBeNull();
     expect(table.className, "the table still caps its width").not.toMatch(/\bmax-w-/);
@@ -191,11 +215,10 @@ describe("search box", () => {
 });
 
 describe("editing a service in its row", () => {
-  it("turns the row into fields in place and leaves the new-service form empty", async () => {
+  it("turns the row into fields in place without opening the create dialog", async () => {
     const user = userEvent.setup();
     renderPage();
-    const topForm = screen.getByLabelText(/^Name\b/).closest("form") as HTMLFormElement;
-    expect(within(topForm).getByLabelText(/^Name\b/)).toHaveValue("");
+    expect(screen.queryByRole("dialog")).toBeNull();
 
     await openEdit(user, 0);
 
@@ -204,8 +227,8 @@ describe("editing a service in its row", () => {
     expect(within(row).getByRole("button", { name: /^save/i })).toBeVisible();
     expect(within(row).getByRole("button", { name: /^cancel/i })).toBeVisible();
 
-    expect(within(topForm).getByLabelText(/^Name\b/), "the top form was filled by the row edit").toHaveValue("");
-    expect(within(topForm).queryByDisplayValue("Stripe payments")).toBeNull();
+    expect(screen.queryByRole("dialog"), "editing a row opened the create dialog").toBeNull();
+    expect(screen.getByRole("button", { name: "Record service" })).toBeVisible();
   });
 
   it("puts focus in the first field when the row opens for editing", async () => {
