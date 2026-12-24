@@ -26,8 +26,7 @@ export interface CatalogPage<T> {
 
 export interface CatalogFilters {
   ownerUserId: string | null;
-  labelKey: string | null;
-  labelValue: string | null;
+  labelIds: string[];
 }
 
 export interface CatalogLabel extends CatalogResourceAccess {
@@ -44,7 +43,6 @@ export type CatalogDatacenter = Schemas["DatacenterDto"] & CatalogResourceAccess
 
 export const emptyCatalogFilters: CatalogFilters = {
   ownerUserId: null,
-  labelKey: null,
-  labelValue: null,
+  labelIds: [],
 };
 import type { Schemas } from "@/shared/api/client";

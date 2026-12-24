@@ -27,7 +27,7 @@ const fallbackCatalogAccess: CatalogAccessValue = {
 const CatalogAccessContext = createContext<CatalogAccessValue>(fallbackCatalogAccess);
 
 export function catalogQueryKey(scope: string, principalId: string, view: CatalogView, filters: CatalogFilters) {
-  return ["catalog", principalId, scope, view, filters.ownerUserId ?? "all-owners", filters.labelKey ?? "all-label-keys", filters.labelValue ?? "all-label-values"] as const;
+  return ["catalog", principalId, scope, view, filters.ownerUserId ?? "all-owners", [...(filters.labelIds ?? [])].sort()] as const;
 }
 
 type CatalogAccessState = {

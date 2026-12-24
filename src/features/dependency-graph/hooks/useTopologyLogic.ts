@@ -9,6 +9,7 @@ import {
 } from "@xyflow/react";
 import { useQuery } from "@tanstack/react-query";
 import apiClient from "@/shared/api/client";
+import { serializeCatalogParams } from "@/features/catalog/api/catalogApi";
 import { SelectedItem } from "@/features/dependency-graph/types";
 import type { DependencyMapResponse } from "@/features/dependency-graph/graphContract";
 import type { TopologyEmptyReason } from "@/features/dependency-graph/topology-types";
@@ -287,9 +288,10 @@ export function useTopologyLogic() {
               environment: environment === "All" ? undefined : environment,
               datacenterId: datacenterId === "All" ? undefined : datacenterId,
               ownerUserId: ownerUserId === "all" ? undefined : ownerUserId,
-              labels,
+              labelIds: labels.length > 0 ? labels : undefined,
             },
             signal,
+            paramsSerializer: serializeCatalogParams,
             catalogRequest: true,
             catalogView: requestView as "mine" | "shared",
           }
