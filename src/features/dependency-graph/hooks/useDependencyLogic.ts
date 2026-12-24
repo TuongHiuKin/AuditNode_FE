@@ -14,6 +14,7 @@ import {
 } from "@xyflow/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import apiClient, { type Schemas } from "@/shared/api/client";
+import { serializeCatalogParams } from "@/features/catalog/api/catalogApi";
 import { type AppNodeData, PaletteApp, type ServerNodeData, SelectedItem } from "@/features/dependency-graph/types";
 import { useAppPalette } from "@/features/dependency-graph/hooks/useAppPalette";
 import { toast } from "sonner";
@@ -579,6 +580,7 @@ export function useDependencyLogic() {
             ownerUserId: filters.ownerUserId || undefined,
           },
           signal,
+          paramsSerializer: serializeCatalogParams,
           catalogRequest: true,
           catalogView: view,
         }
