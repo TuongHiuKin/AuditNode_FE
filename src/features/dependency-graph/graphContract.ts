@@ -167,6 +167,56 @@ export function isExternalServiceNode(node: Node): boolean {
   return externalServiceData(node) !== undefined;
 }
 
+const EXTERNAL_COLUMN_GAP = 120;
+const EXTERNAL_COLUMN_TOP = 120;
+const EXTERNAL_ROW_STEP = 110;
+const BOX_NODE_TYPES = new Set(["serverNode", "groupNode", "boundaryFrame"]);
+
+/** A node's box size, measured size first, the way the canvas reads it. */
+function boxSize(node: Node): { width: number; height: number } {
+  const data = node.data as { width?: unknown; height?: unknown } | undefined;
+  const width = Number(node.measured?.width ?? node.width ?? node.style?.width ?? data?.width ?? 0);
+  const height = Number(node.measured?.height ?? node.height ?? node.style?.height ?? data?.height ?? 0);
+  return {
+    width: Number.isFinite(width) ? width : 0,
+    height: Number.isFinite(height) ? height : 0,
+  };
+}
+
+/** Flow position of a node's top-left corner, following its parent chain. */
+function absoluteFlowPosition(node: Node, byId: Map<string, Node>): { x: number; y: number } {
+  let x = node.position.x;
+  let y = node.position.y;
+  let parentId = node.parentId;
+  const seen = new Set<string>([node.id]);
+  while (parentId && !seen.has(parentId)) {
+    seen.add(parentId);
+    const parent = byId.get(parentId);
+    if (!parent) break;
+    x += parent.position.x;
+    y += parent.position.y;
+    parentId = parent.parentId;
+  }
+  return { x, y };
+}
+
+/**
+ * The place of an external service that has no saved position: a column 120 px right of the
+ * farthest box (server, group or frame, a box inside a parent counted with its absolute place)
+ * and `rowIndex` rows below the top, 110 px apart. The nodes handed in should carry the places
+ * and sizes they are drawn with (saved ones applied).
+ */
+export function externalServiceColumnPlace(nodes: Node[], rowIndex: number): { x: number; y: number } {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  let farthestRight = 0;
+  for (const node of nodes) {
+    if (!BOX_NODE_TYPES.has(node.type ?? "")) continue;
+    const place = absoluteFlowPosition(node, byId);
+    farthestRight = Math.max(farthestRight, place.x + boxSize(node).width);
+  }
+  return { x: farthestRight + EXTERNAL_COLUMN_GAP, y: EXTERNAL_COLUMN_TOP + rowIndex * EXTERNAL_ROW_STEP };
+}
+
 export function mapDependencyGraph(data: DependencyMapResponse): { nodes: GraphNode[]; edges: Edge[] } {
   const nodes: GraphNode[] = [];
   const GRID_COLUMNS = 3;
@@ -244,12 +294,13 @@ export function mapDependencyGraph(data: DependencyMapResponse): { nodes: GraphN
   const deploymentNodes = nodes.filter((node): node is GraphAppNode => node.type === "appNode");
 
   // Rebuild third-party nodes from the projection so a reload restores what the operator
-  // saved. Position is derived, not stored: the canvas has no persisted layout for them.
+  // saved. A saved place comes back through `restoreTopologyState`; until one is saved they
+  // stand in the column beside the farthest box.
   (data.externalServices ?? []).forEach((service, index) => {
     nodes.push({
       id: `external-${service.id}`,
       type: "externalServiceNode",
-      position: { x: 900, y: 120 + index * 110 },
+      position: externalServiceColumnPlace(nodes, index),
       data: {
         service: {
           id: service.id,
@@ -316,9 +367,13 @@ export function validateConnection(
   const target = nodes.find((node) => node.id === connection.target);
   const sourceApp = source ? appData(source) : undefined;
   const targetApp = target ? appData(target) : undefined;
+  const sourceExternal = source ? externalServiceData(source) : undefined;
   const targetExternal = target ? externalServiceData(target) : undefined;
 
-  if (source && externalServiceData(source)) {
+  if (sourceExternal && targetExternal) {
+    return "Two external services cannot be connected. Connect an application to an external service.";
+  }
+  if (sourceExternal) {
     return "An external service cannot call into your infrastructure.";
   }
   if (!sourceApp) return "The calling side must be one of your deployments.";
@@ -394,19 +449,34 @@ function uiNodeType(type: string): string {
   if (type === "server") return "serverNode";
   if (type === "frame") return "boundaryFrame";
   if (type === "group") return "groupNode";
+  if (type === "external") return "externalServiceNode";
   return type;
 }
 
 export function toTopologyState(nodes: Node[], edges: Edge[], version = 0): TopologyState {
-  // External services are not topology rows: their node id is `external-<guid>`, which the API
-  // cannot store (it types a node id as a Guid). Their links are saved through the dependency sync
-  // instead, so they and the edges that touch them are left out of this payload.
-  const stored = nodes.filter((node) => !isExternalServiceNode(node));
-  const storedIds = new Set(stored.map((node) => node.id));
+  // An external service is stored as a node of type `external` with the service id as its
+  // reference. The API types a node id as a Guid, so the canvas id `external-<id>` cannot be
+  // stored: a stable GUID of the service id takes its place. Its links still travel through the
+  // dependency sync, so an edge touching an external service is left out of this payload.
+  const edgeEndpoints = new Set(nodes.filter((node) => !isExternalServiceNode(node)).map((node) => node.id));
 
   return {
     version,
-    nodes: stored.map((node) => {
+    nodes: nodes.map((node) => {
+      const external = externalServiceData(node);
+      if (external) {
+        return {
+          id: stableGraphUuid(`external:${external.id}`),
+          nodeType: "external",
+          label: external.name ?? "",
+          x: node.position.x,
+          y: node.position.y,
+          width: dimension(node, "width"),
+          height: dimension(node, "height"),
+          parentNodeId: node.parentId ?? null,
+          referenceId: external.id,
+        };
+      }
       const app = appData(node);
       const server = node.data?.server as { serverId?: string; hostname?: string } | undefined;
       const label = String(node.data?.name ?? node.data?.label ?? app?.appName ?? server?.hostname ?? "");
@@ -423,7 +493,7 @@ export function toTopologyState(nodes: Node[], edges: Edge[], version = 0): Topo
         referenceId: typeof referenceId === "string" && referenceId.length > 0 ? referenceId : null,
       };
     }),
-    edges: edges.filter((edge) => storedIds.has(edge.source) && storedIds.has(edge.target)).map((edge) => ({
+    edges: edges.filter((edge) => edgeEndpoints.has(edge.source) && edgeEndpoints.has(edge.target)).map((edge) => ({
       id: edge.id,
       sourceNodeId: edge.source,
       targetNodeId: edge.target,
@@ -449,6 +519,9 @@ export function buildTopologyCommandBatch(
   [...pending.changedNodeIds].sort().forEach((nodeId) => {
     const node = nodeById.get(nodeId);
     if (!node || node.type === "restricted" || node.data?.isRestricted) return;
+    // The scoped command API knows the stored node ids only; an external service is not one of
+    // them, so a moved external service never becomes a command.
+    if (isExternalServiceNode(node)) return;
     const state = toTopologyState([node], []).nodes[0];
     if (state.nodeType === "frame" || state.nodeType === "group") return;
     operations.push({
@@ -506,11 +579,18 @@ export function restoreTopologyState(
     if (app?.portMappingId) liveByIdentity.set(app.portMappingId, node);
     const server = node.data?.server as { serverId?: string } | undefined;
     if (server?.serverId) liveByIdentity.set(server.serverId, node);
+    const external = externalServiceData(node);
+    if (external?.id) liveByIdentity.set(external.id, node);
   });
 
   const nodes = state.nodes.flatMap<Node>((saved) => {
     const live = liveByIdentity.get(saved.referenceId ?? "") ?? liveByIdentity.get(saved.id);
     if (live) {
+      if (live.type === "externalServiceNode") {
+        // An external service keeps the canvas id its edges point at: the stored id is a GUID of
+        // its own, not the live node id the dependency sync draws edges to.
+        return [{ ...live, position: { x: saved.x, y: saved.y } }];
+      }
       const savedSize = {
         ...(saved.width === null ? {} : { width: saved.width }),
         ...(saved.height === null ? {} : { height: saved.height }),
@@ -566,22 +646,26 @@ export function restoreTopologyState(
       reconnectable: saved.edgeType !== "restricted",
     }];
   });
-  // External service nodes are deliberately not part of the saved topology state (their ids are
-  // not GUIDs the API accepts). Restoring only the saved state would therefore drop every
-  // external service on the first load after any save, so their live nodes and edges are merged
-  // back in afterwards, keeping the position the projection computed for them.
+  // A live external service the saved state does not name has no saved place: it goes to the
+  // column beside the restored boxes (a state written before external services were stored names
+  // none of them, and an external service without a connection never reaches the map answer).
+  // Its live edges are merged in afterwards, because they travel through the dependency sync
+  // rather than through the saved state.
   //
   // The base edge set is the one both paths must agree on: the saved edges when the state has
   // any, otherwise the live ones. Computing it once means adding an external node cannot be what
   // drops the internal live edges of a state that only stored nodes.
   const baseEdges = state.edges.length > 0 ? edges : liveGraph.edges;
   const restoredIds = new Set(nodes.map((node) => node.id));
-  const externalNodes = liveGraph.nodes.filter(
-    (node) => node.type === "externalServiceNode" && !restoredIds.has(node.id),
-  );
-  if (externalNodes.length > 0) {
-    const externalIds = new Set(externalNodes.map((node) => node.id));
-    const mergedNodes = [...nodes, ...externalNodes];
+  const liveExternals = liveGraph.nodes.filter((node) => node.type === "externalServiceNode");
+  const unplacedExternals = liveExternals.filter((node) => !restoredIds.has(node.id));
+  const placedExternals = unplacedExternals.map((node, index) => ({
+    ...node,
+    position: externalServiceColumnPlace(nodes, index),
+  }));
+  const mergedNodes = [...nodes, ...placedExternals];
+  if (liveExternals.length > 0) {
+    const externalIds = new Set(liveExternals.map((node) => node.id));
     const mergedIds = new Set(mergedNodes.map((node) => node.id));
     const keptEdgeIds = new Set(baseEdges.map((edge) => edge.id));
     // Graphs saved before the edge got its own id still hold the dependency id as the edge id, so
@@ -603,6 +687,141 @@ export function restoreTopologyState(
   }
 
   return { nodes, edges: baseEdges };
+}
+
+const REARRANGE_START_X = 100;
+const REARRANGE_START_Y = 100;
+const REARRANGE_COLUMN_GAP = 120;
+const REARRANGE_ROW_GAP = 120;
+const REARRANGE_CONTAINER_PADDING_X = 40;
+const REARRANGE_CONTAINER_PADDING_TOP = 60;
+const REARRANGE_CONTAINER_PADDING_BOTTOM = 40;
+const REARRANGE_BOX_GAP = 40;
+const REARRANGE_APP_X = 40;
+const REARRANGE_APP_TOP = 60;
+const REARRANGE_APP_STEP = 60;
+
+function isBoxNode(node: Node): boolean {
+  return BOX_NODE_TYPES.has(node.type ?? "");
+}
+
+/** The node with the size it is drawn at; a stale measured size would win over the new one. */
+function resizeBox(node: Node, size: { width: number; height: number }): Node {
+  const resized: Node = {
+    ...node,
+    style: { ...node.style, width: size.width, height: size.height },
+    measured: undefined,
+  };
+  if (node.type === "serverNode") {
+    return { ...resized, data: { ...node.data, width: size.width, height: size.height } };
+  }
+  return resized;
+}
+
+/**
+ * Lays the graph out again: servers in a grid, applications in rows inside their server, groups
+ * and frames around their content, external services in the column beside the farthest box.
+ * Every node keeps its id, its parent and its data; nothing is saved until Save.
+ */
+export function rearrangeGraph(nodes: Node[]): Node[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const childrenOf = (id: string) => nodes.filter((node) => node.parentId === id);
+  const boxesOf = (id: string) => childrenOf(id).filter(isBoxNode);
+  const appsOf = (id: string) => childrenOf(id).filter((node) => node.type === "appNode");
+
+  const sizes = new Map<string, { width: number; height: number }>();
+  const boxSizeOf = (node: Node): { width: number; height: number } => {
+    const known = sizes.get(node.id);
+    if (known) return known;
+    let size: { width: number; height: number };
+    if (node.type === "serverNode") {
+      size = { width: SERVER_BOX_WIDTH, height: serverBoxHeight(appsOf(node.id).length) };
+    } else {
+      const children = boxesOf(node.id);
+      if (children.length === 0) {
+        const own = boxSize(node);
+        size = {
+          width: Math.max(own.width, SERVER_BOX_WIDTH),
+          height: Math.max(own.height, SERVER_BOX_MIN_HEIGHT),
+        };
+      } else {
+        const childSizes = children.map(boxSizeOf);
+        const contentWidth = childSizes.reduce((total, child) => total + child.width, 0)
+          + (children.length - 1) * REARRANGE_BOX_GAP;
+        const contentHeight = Math.max(...childSizes.map((child) => child.height));
+        size = {
+          width: contentWidth + 2 * REARRANGE_CONTAINER_PADDING_X,
+          height: contentHeight + REARRANGE_CONTAINER_PADDING_TOP + REARRANGE_CONTAINER_PADDING_BOTTOM,
+        };
+      }
+    }
+    sizes.set(node.id, size);
+    return size;
+  };
+
+  const placed = new Map<string, Node>();
+  const placeChildren = (parent: Node) => {
+    const children = childrenOf(parent.id);
+    let cursor = REARRANGE_CONTAINER_PADDING_X;
+    for (const child of children.filter(isBoxNode)) {
+      const size = boxSizeOf(child);
+      placed.set(child.id, {
+        ...resizeBox(child, size),
+        position: { x: cursor, y: REARRANGE_CONTAINER_PADDING_TOP },
+      });
+      cursor += size.width + REARRANGE_BOX_GAP;
+      placeChildren(child);
+    }
+    children
+      .filter((child) => child.type === "appNode")
+      .forEach((app, index) => {
+        placed.set(app.id, {
+          ...app,
+          position: { x: REARRANGE_APP_X, y: REARRANGE_APP_TOP + index * REARRANGE_APP_STEP },
+          measured: undefined,
+        });
+      });
+  };
+
+  // A box whose parent is not a box of its own starts a new cell of the grid.
+  const roots = nodes.filter((node) => isBoxNode(node)
+    && (!node.parentId || !byId.has(node.parentId) || !isBoxNode(byId.get(node.parentId)!)));
+  const rootSizes = roots.map(boxSizeOf);
+  const columns = Math.min(3, Math.max(2, Math.ceil(Math.sqrt(roots.length))));
+  const columnWidth = Math.max(0, ...rootSizes.map((size) => size.width));
+  const rowCount = Math.ceil(roots.length / columns);
+  const rowHeights: number[] = [];
+  for (let row = 0; row < rowCount; row += 1) {
+    rowHeights.push(Math.max(
+      0,
+      ...rootSizes.slice(row * columns, row * columns + columns).map((size) => size.height),
+    ));
+  }
+  const rowTops: number[] = [];
+  for (let row = 0; row < rowCount; row += 1) {
+    rowTops.push(row === 0 ? REARRANGE_START_Y : rowTops[row - 1] + rowHeights[row - 1] + REARRANGE_ROW_GAP);
+  }
+  roots.forEach((root, index) => {
+    const column = index % columns;
+    const row = Math.floor(index / columns);
+    placed.set(root.id, {
+      ...resizeBox(root, rootSizes[index]),
+      position: {
+        x: REARRANGE_START_X + column * (columnWidth + REARRANGE_COLUMN_GAP),
+        y: rowTops[row],
+      },
+    });
+    placeChildren(root);
+  });
+
+  const arranged = nodes.map((node) => placed.get(node.id) ?? node);
+  let rowIndex = 0;
+  return arranged.map((node) => {
+    if (node.type !== "externalServiceNode") return node;
+    const place = externalServiceColumnPlace(arranged, rowIndex);
+    rowIndex += 1;
+    return { ...node, position: place, measured: undefined };
+  });
 }
 
 export interface GraphSnapshot {
