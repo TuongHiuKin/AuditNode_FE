@@ -94,4 +94,11 @@ describe("Mobile drawer behaviour", () => {
     renderSidebar();
     expect(screen.getByTestId("app-sidebar")).toHaveAttribute("id", "app-sidebar");
   });
+
+  it("gives the drawer's icon-only close button the accessible name Close", () => {
+    setViewport(412);
+    renderSidebar();
+
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
 });

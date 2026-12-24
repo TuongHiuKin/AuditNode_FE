@@ -30,6 +30,17 @@ export function catalogQueryKey(scope: string, principalId: string, view: Catalo
   return ["catalog", principalId, scope, view, filters.ownerUserId ?? "all-owners", [...(filters.labelIds ?? [])].sort()] as const;
 }
 
+type CatalogAccessState = {
+  principalId: string;
+  view: CatalogView;
+  sharedEnabled: boolean;
+  filters: CatalogFilters;
+};
+
+function startState(principalId: string, initialView: CatalogView, initialFilters: CatalogFilters): CatalogAccessState {
+  return { principalId, view: initialView, sharedEnabled: initialView === "shared", filters: initialFilters };
+}
+
 export function CatalogAccessProvider({
   children,
   initialView = "mine",
@@ -41,9 +52,17 @@ export function CatalogAccessProvider({
   initialFilters?: CatalogFilters;
   principalId?: string;
 }) {
-  const [view, setView] = useState<CatalogView>(initialView);
-  const [sharedEnabled, setSharedEnabled] = useState(initialView === "shared");
-  const [filters, setFilterState] = useState<CatalogFilters>(initialFilters);
+  const [state, setState] = useState<CatalogAccessState>(() => startState(principalId, initialView, initialFilters));
+
+  // A new principal starts on its own view and filters. The reset happens inside this component
+  // instead of by remounting the provider from above: a remount also remounts everything under
+  // it, which threw away what the user had already typed while the session was still restoring.
+  const current = state.principalId === principalId
+    ? state
+    : startState(principalId, initialView, initialFilters);
+  if (current !== state) setState(current);
+
+  const { view, sharedEnabled, filters } = current;
 
   const value = useMemo<CatalogAccessValue>(() => ({
     principalId,
@@ -53,13 +72,13 @@ export function CatalogAccessProvider({
     selectView(nextView) {
       if (nextView === "shared") {
         invalidateSharedCatalog();
-        setSharedEnabled(true);
+        setState((previous) => ({ ...previous, sharedEnabled: true }));
       }
-      if (nextView !== view) setFilterState(emptyCatalogFilters);
-      setView(nextView);
+      if (nextView !== view) setState((previous) => ({ ...previous, filters: emptyCatalogFilters }));
+      setState((previous) => ({ ...previous, view: nextView }));
     },
-    setFilters(next) { setFilterState((current) => ({ ...current, ...next })); },
-    resetFilters() { setFilterState(emptyCatalogFilters); },
+    setFilters(next) { setState((previous) => ({ ...previous, filters: { ...previous.filters, ...next } })); },
+    resetFilters() { setState((previous) => ({ ...previous, filters: emptyCatalogFilters })); },
   }), [filters, principalId, sharedEnabled, view]);
 
   return <CatalogAccessContext.Provider value={value}>{children}</CatalogAccessContext.Provider>;

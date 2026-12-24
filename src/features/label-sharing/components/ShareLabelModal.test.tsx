@@ -207,4 +207,10 @@ describe("ShareLabelModal", () => {
     await waitFor(() => expect(sessionStorage.getItem("auditnode.activeViewerLink")).toBeNull());
     expect(screen.getByRole("button", { name: "Create Viewer link" })).toBeInTheDocument();
   });
+
+  it("gives its icon-only close button the accessible name Close", () => {
+    renderModal([businessLabel]);
+
+    expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
+  });
 });

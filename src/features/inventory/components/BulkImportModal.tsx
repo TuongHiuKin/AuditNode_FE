@@ -381,7 +381,7 @@ export function BulkImportModal({ onClose, onSuccess }: BulkImportModalProps) {
             </h3>
             <p className="text-xs text-muted-foreground mt-0.5">Parse, fix errors inline, and selectively import valid records.</p>
           </div>
-          <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors p-2 hover:bg-surface-hover rounded-full">
+          <button onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground transition-colors p-2 hover:bg-surface-hover rounded-full">
             <X size={20} />
           </button>
         </div>

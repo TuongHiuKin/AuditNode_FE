@@ -158,7 +158,7 @@ export function Sidebar() {
               type="button"
               onClick={() => setMobileOpen(false)}
               data-testid="sidebar-close-btn"
-              aria-label="Close navigation"
+              aria-label="Close"
               className="ml-auto grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-surface-hover hover:text-foreground transition-colors"
             >
               <X className="size-4" />

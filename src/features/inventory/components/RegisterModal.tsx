@@ -253,7 +253,7 @@ export function RegisterModal({ onClose, onSuccess, servers = [], defaultMode = 
           {/* ── Modal Header ── */}
           <div className="shrink-0 flex justify-between items-center p-5 border-b border-border">
             <h3 className="text-xl font-bold text-foreground font-display">Register New Entity</h3>
-            <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors focus:outline-none">
+            <button onClick={onClose} aria-label="Close" className="text-muted-foreground hover:text-foreground transition-colors focus:outline-none">
               <X size={24} />
             </button>
           </div>

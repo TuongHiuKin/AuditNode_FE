@@ -24,9 +24,13 @@ import { getErrorMessage } from "@/shared/utils/errorUtils";
 import {
   buildDependencySyncRequest,
   buildTopologyCommandBatch,
+  droppedExternalPlace,
+  externalServiceColumnPlace,
+  freeExternalColumnRow,
   hasDeploymentId,
   mapDependencyGraph,
   mergeUnsavedAdditions,
+  rearrangeGraph,
   restoreTopologyState,
   serverBoxHeight,
   stableGraphUuid,
@@ -101,7 +105,10 @@ function boxContainsPoint(topLeft: { x: number; y: number }, size: { width: numb
     && point.y >= topLeft.y && point.y <= topLeft.y + size.height;
 }
 
-/** Nodes the save really stores: an external service with no connection is not stored at all. */
+/**
+ * Nodes a save leaves in the loaded graph. The map answer names an external service only when it
+ * has a connection, so a service without one stays an unsaved addition across a reload.
+ */
 function storedBaselineNodes(nodes: Node[], edges: Edge[]): Node[] {
   const connectedExternalIds = new Set(
     edges
@@ -132,11 +139,30 @@ export function useDependencyLogic() {
   const lastAppliedLoadRef = useRef<{ keyId: string; graph: unknown } | null>(null);
   /** The query key of the graph the canvas is currently drawn from. */
   const lastAppliedKeyRef = useRef<string | null>(null);
+  /** A loaded graph that arrived while the user was dragging, kept until the drag has ended. */
+  const pendingLoadRef = useRef<LoadedGraph | null>(null);
   const [nodes, setNodes] = useState<Node[]>([]);
+  // A drag in progress: a box being moved or a connection being pulled. A loaded graph that
+  // arrives meanwhile waits for the drag to end instead of cutting it off.
+  const [draggingBoxId, setDraggingBoxId] = useState<string | null>(null);
+  const [isConnecting, setIsConnecting] = useState(false);
+  const dragActive = draggingBoxId !== null || isConnecting;
+  const dragActiveRef = useRef(false);
   const canEditGraph = view === "mine" || nodes.some((node) => node.data?.canEdit === true);
   const isAuditor = view === "shared" && canEditGraph;
   const onNodesChange = useCallback(
     (changes: NodeChangeset<Node>) => {
+      for (const change of changes) {
+        if (change.type === "position" && typeof change.dragging === "boolean") {
+          setDraggingBoxId((current) => {
+            if (change.dragging) return change.id;
+            return current === change.id ? null : current;
+          });
+        } else if (change.type === "remove") {
+          // A dragged node that is removed never reports the end of its drag.
+          setDraggingBoxId((current) => (current === change.id ? null : current));
+        }
+      }
       const allowedChanges = view === "shared"
         ? new NodeChangeset(changes.toArray().filter((change) => "id" in change && nodes.some((node) => node.id === change.id && node.data?.canEdit === true)))
         : changes;
@@ -855,11 +881,11 @@ export function useDependencyLogic() {
 
       // Third-party services the projection returned. Nodes are built here rather than in
       // mapDependencyGraph because this function is the one that assembles `mappedNodes`.
-      (data.externalServices ?? []).forEach((service, serviceIndex) => {
+      (data.externalServices ?? []).forEach((service) => {
         mappedNodes.push({
           id: `external-${service.id}`,
           type: "externalServiceNode",
-          position: { x: 900, y: 120 + serviceIndex * 110 },
+          position: externalServiceColumnPlace(mappedNodes, freeExternalColumnRow(mappedNodes)),
           data: {
             service: {
               id: service.id,
@@ -961,10 +987,15 @@ export function useDependencyLogic() {
     edgesRef.current = edges;
   }, [edges]);
 
+  useEffect(() => {
+    dragActiveRef.current = dragActive;
+  }, [dragActive]);
+
   // A reload of the same scope (409, Auto-Map, refetch) is applied when a new answer arrives; a
   // different scope starts over, so its first answer is applied even if it came from the cache.
   useEffect(() => {
     lastAppliedLoadRef.current = null;
+    pendingLoadRef.current = null;
   }, [graphQueryKeyId]);
 
   useEffect(() => {
@@ -972,8 +1003,25 @@ export function useDependencyLogic() {
     const applied = lastAppliedLoadRef.current;
     if (applied && applied.keyId === graphQueryKeyId && applied.graph === loadedGraph) return;
     lastAppliedLoadRef.current = { keyId: graphQueryKeyId, graph: loadedGraph };
+    if (dragActiveRef.current) {
+      // The user is dragging a box or a connection: the newest answer waits for the drag to end
+      // instead of replacing the canvas under the pointer.
+      pendingLoadRef.current = loadedGraph;
+      return;
+    }
+    pendingLoadRef.current = null;
     applyLoadedGraph(loadedGraph);
   }, [applyLoadedGraph, graphQueryKeyId, loadedGraph]);
+
+  // A loaded graph that waited for a drag arrives here, after the refs above hold the canvas as
+  // the drag left it: its moved boxes, its new connection and its deletions.
+  useEffect(() => {
+    if (dragActive) return;
+    const pending = pendingLoadRef.current;
+    if (!pending) return;
+    pendingLoadRef.current = null;
+    applyLoadedGraph(pending);
+  }, [applyLoadedGraph, dragActive]);
 
   const graphErrorMessage = graphQuery.error
     ? getErrorMessage(graphQuery.error, "The dependency graph could not be loaded.")
@@ -1052,6 +1100,17 @@ export function useDependencyLogic() {
     [edges, isAuditor, nodes, setEdges, view]
   );
 
+  // ── Connection drag (start/end) ────────────────────────────────────────────
+  // React Flow reports the start and the end of a connection drag (including a cancelled one:
+  // Escape or a release on empty canvas), so a graph load that arrives meanwhile can wait.
+  const onConnectStart = useCallback(() => {
+    setIsConnecting(true);
+  }, []);
+
+  const onConnectEnd = useCallback(() => {
+    setIsConnecting(false);
+  }, []);
+
   // ── Drag-over canvas ───────────────────────────────────────────────────────
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
@@ -1073,7 +1132,9 @@ export function useDependencyLogic() {
         setNodes((current) => current.concat({
           id: `external-${service.id}`,
           type: "externalServiceNode",
-          position: { x: dropPosition.x - 110, y: dropPosition.y - 30 },
+          // A drop never lands on another external service or on an item standing outside a box:
+          // such a drop takes the first free row of the external column instead.
+          position: droppedExternalPlace(current, { x: dropPosition.x - 110, y: dropPosition.y - 30 }),
           data: { service },
         } as Node));
         return;
@@ -1249,6 +1310,25 @@ export function useDependencyLogic() {
       isExplicitFetchRef.current = false;
     }, 500);
   }, [queryClient, reactFlowInstance, selectedEnv, selectedDatacenter, selectedLabels, graphScopeKey]);
+  // ── Rearrange the canvas ──────────────────────────────────────────────────
+  // Lays every box out again on the canvas only: nothing is asked, nothing is stored until Save.
+  // In the shared view the moved nodes are recorded so the scoped save sends them.
+  const handleRearrange = useCallback(() => {
+    const current = nodesRef.current;
+    const arranged = rearrangeGraph(current);
+    if (isAuditor) {
+      arranged.forEach((node, index) => {
+        const before = current[index];
+        if (before && (before.position.x !== node.position.x || before.position.y !== node.position.y)) {
+          (pendingChangesRef.current.changedNodeIds as Set<string>).add(node.id);
+        }
+      });
+    }
+    nodesRef.current = arranged;
+    setNodes(arranged);
+    reactFlowInstance.fitView({ padding: 0.2, duration: 300 });
+  }, [isAuditor, reactFlowInstance, setNodes]);
+
   const handleSaveNetworkState = useCallback(async () => {
     if (!requireCompleteGraph()) return;
     if (!canEditGraph) {
@@ -1347,6 +1427,9 @@ export function useDependencyLogic() {
     onPaneMouseMove,
     onPaneMouseUp,
     handleSaveNetworkState,
+    onConnectStart,
+    onConnectEnd,
+    handleRearrange,
     onReconnect,
     handleSync,
     isSyncing,
