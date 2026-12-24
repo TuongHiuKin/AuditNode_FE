@@ -164,8 +164,8 @@ test.describe("Move applications to another server", () => {
     await createApplication(request, data.owner, data.target.id, taker, data.checkout.port);
 
     const refused = page.waitForResponse(
-      (response) => response.url().endsWith("/api/v1/Applications/deployments/move")
-        && response.request().method() === "POST",
+      (response) => response.request().method() === "POST"
+        && /\/api\/v1\/applications\/deployments\/move$/i.test(new URL(response.url()).pathname),
       { timeout: 20_000 },
     );
     await move.click();

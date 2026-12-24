@@ -426,8 +426,8 @@ test("the whole way once with the keyboard only", async ({ page }) => {
   await expect(combo).toHaveValue("frankfurt-01");
 
   const move = dialog.getByRole("button", { name: "Move", exact: true });
+  await expect(move, "the preview answered before the move is reachable").toBeEnabled({ timeout: 10_000 });
   await tabTo(page, move);
-  await expect(move).toBeEnabled({ timeout: 10000 });
   await page.keyboard.press("Enter");
 
   const toast = page.locator("[data-sonner-toast]").first();

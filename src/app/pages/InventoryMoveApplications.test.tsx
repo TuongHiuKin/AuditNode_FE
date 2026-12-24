@@ -615,11 +615,12 @@ describe("moving several applications to another server", () => {
     expect(moveBar()).not.toHaveTextContent(/\b1\s+applications?\b/i);
 
     fireEvent.click(selectAllBox());
-    await waitFor(() => expect(moveBar()).toHaveTextContent(/\b3\s+applications?\b/i));
+    await waitFor(() => expect(moveBar()).toHaveTextContent(/\b4\s+applications?\b/i));
 
     const dialog = await openMoveDialog();
     expect(within(dialog).queryByText("Shared audit")).toBeNull();
     expect(within(dialog).getByText("Checkout web")).toBeTruthy();
+    expect(within(dialog).getByText("Payments gateway")).toBeTruthy();
   });
 
   // ── the dialog ─────────────────────────────────────────────────────────────
@@ -923,7 +924,21 @@ describe("moving several applications to another server", () => {
     await waitFor(() => expect(moveBar()).toHaveTextContent(/\b201\s+applications?\b/i), SETTLE);
 
     const dialog = await openMoveDialog();
-    await waitFor(() => expect(dialog).toHaveTextContent(/200/), SETTLE);
+    await chooseServer(dialog, "frankfurt-01");
+    await waitFor(() => expect(dialog).toHaveTextContent(/at most 200/i), SETTLE);
     expect(moveButton(dialog)).toBeDisabled();
+
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    });
+    expect(
+      previewRequests.every((request) => request.items.length <= 200),
+      "no preview is sent for more than 200 items",
+    ).toBe(true);
+
+    // One deployment fewer: the hint goes and the move can go.
+    fireEvent.click(within(dialog).getAllByRole("checkbox")[0]);
+    await waitFor(() => expect(dialog).not.toHaveTextContent(/at most 200/i), SETTLE);
+    await waitFor(() => expect(moveButton(dialog)).toBeEnabled(), SETTLE);
   });
 });
