@@ -10,6 +10,7 @@ import { CatalogAccessProvider } from "@/shared/catalog/CatalogAccessContext";
 import {
   buildTopologyCommandBatch,
   mapDependencyGraph,
+  rearrangeGraph,
   restoreTopologyState,
 } from "@/features/dependency-graph/graphContract";
 import { GraphToolbar } from "@/features/dependency-graph/components/GraphToolbar";
@@ -473,5 +474,425 @@ describe("FE-224 review points on useDependencyLogic", () => {
       "the service is drawn once",
     ).toHaveLength(1);
     expect(vi.mocked(toast.error), "nothing is reported as dropped").not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * FE-224 second review round, points A and B.
+ *
+ * A. Rearrange also lays out what stands outside a server box: an application inside a group or
+ *    frame gets rows of its own that no child box touches and the container's size counts it; an
+ *    application without a parent forms an own block in rows, clear of every box and of the
+ *    external column; a restricted resource is not covered either.
+ *
+ * B. An external service without a saved place takes the first free row of its column, where a
+ *    row is free when its box touches no other external service box and no application without a
+ *    parent.
+ */
+
+const REVIEW_APP_SIZE = { width: 240, height: 44 };
+const REVIEW_EXTERNAL_SIZE = { width: 220, height: 64 };
+
+type LayoutBox = { x: number; y: number; width: number; height: number };
+
+function reviewBoxNode(
+  id: string,
+  type: "serverNode" | "groupNode" | "boundaryFrame",
+  x: number,
+  y: number,
+  width = 120,
+  height = 90,
+  extra: Partial<Node> = {},
+): Node {
+  return {
+    id,
+    type,
+    position: { x, y },
+    style: { width, height },
+    data: type === "serverNode"
+      ? { server: { serverId: id, hostname: `${id}-host`, ipAddress: "10.0.0.1" }, width, height }
+      : type === "boundaryFrame"
+        ? { name: id }
+        : { label: id },
+    ...extra,
+  };
+}
+
+function reviewAppNode(id: string, parentId: string | undefined, x = 0, y = 0): Node {
+  return {
+    id,
+    type: "appNode",
+    position: { x, y },
+    ...(parentId ? { parentId, extent: "parent" as const } : {}),
+    data: {
+      app: {
+        id,
+        appId: `app-${id}`,
+        serverId: "srv-owner",
+        portMappingId: id,
+        appName: `App ${id}`,
+        portNumber: 8000,
+        protocol: "TCP",
+      },
+    },
+  };
+}
+
+function reviewExternalNode(id: string, serviceId: string, name: string, x: number, y: number): Node {
+  return {
+    id,
+    type: "externalServiceNode",
+    position: { x, y },
+    data: {
+      service: {
+        id: serviceId, name, kind: "SaaS", provider: name, endpoint: null, port: 443,
+        environment: "Production", dependentApplicationCount: 1,
+      },
+    },
+  };
+}
+
+function restrictedResourceNode(id: string, x: number, y: number, width = 220, height = 48): Node {
+  return {
+    id,
+    type: "restricted",
+    position: { x, y },
+    style: { width, height },
+    measured: { width, height },
+    data: { label: "External Resource (Restricted)", isRestricted: true },
+    draggable: false,
+    connectable: false,
+    deletable: false,
+    selectable: true,
+  };
+}
+
+function reviewNodeSize(node: Node): { width: number; height: number } {
+  if (node.type === "appNode") return REVIEW_APP_SIZE;
+  if (node.type === "externalServiceNode") return REVIEW_EXTERNAL_SIZE;
+  const data = node.data as { width?: unknown; height?: unknown } | undefined;
+  const width = Number(node.measured?.width ?? node.width ?? node.style?.width ?? data?.width ?? 0);
+  const height = Number(node.measured?.height ?? node.height ?? node.style?.height ?? data?.height ?? 0);
+  return {
+    width: Number.isFinite(width) ? width : 0,
+    height: Number.isFinite(height) ? height : 0,
+  };
+}
+
+function reviewAbsoluteBox(node: Node, byId: Map<string, Node>): LayoutBox {
+  let x = node.position.x;
+  let y = node.position.y;
+  let parentId = node.parentId;
+  const seen = new Set<string>([node.id]);
+  while (parentId && !seen.has(parentId)) {
+    seen.add(parentId);
+    const parent = byId.get(parentId);
+    if (!parent) break;
+    x += parent.position.x;
+    y += parent.position.y;
+    parentId = parent.parentId;
+  }
+  const size = reviewNodeSize(node);
+  return { x, y, width: size.width, height: size.height };
+}
+
+function reviewIntersects(left: LayoutBox, right: LayoutBox, epsilon = 0.5): boolean {
+  return left.x < right.x + right.width - epsilon
+    && left.x + left.width > right.x + epsilon
+    && left.y < right.y + right.height - epsilon
+    && left.y + left.height > right.y + epsilon;
+}
+
+function reviewContains(outer: LayoutBox, inner: LayoutBox, tolerance = 0.5): boolean {
+  return inner.x >= outer.x - tolerance
+    && inner.y >= outer.y - tolerance
+    && inner.x + inner.width <= outer.x + outer.width + tolerance
+    && inner.y + inner.height <= outer.y + outer.height + tolerance;
+}
+
+function reviewIsAncestor(candidateId: string, node: Node, byId: Map<string, Node>): boolean {
+  let parentId = node.parentId;
+  const seen = new Set<string>([node.id]);
+  while (parentId && !seen.has(parentId)) {
+    if (parentId === candidateId) return true;
+    seen.add(parentId);
+    parentId = byId.get(parentId)?.parentId;
+  }
+  return false;
+}
+
+function reviewBoxText(box: LayoutBox): string {
+  return `x=${box.x} y=${box.y} w=${box.width} h=${box.height}`;
+}
+
+/** Every node that covers a node it does not hold, and every child outside its parent. */
+function reviewLayoutProblems(nodes: Node[]): string[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const boxes = new Map(nodes.map((node) => [node.id, reviewAbsoluteBox(node, byId)]));
+  const problems: string[] = [];
+
+  nodes.forEach((node, index) => {
+    for (const other of nodes.slice(index + 1)) {
+      if (reviewIsAncestor(other.id, node, byId) || reviewIsAncestor(node.id, other, byId)) continue;
+      const own = boxes.get(node.id)!;
+      const theirs = boxes.get(other.id)!;
+      if (reviewIntersects(own, theirs)) {
+        problems.push(`${node.id} [${reviewBoxText(own)}] covers ${other.id} [${reviewBoxText(theirs)}]`);
+      }
+    }
+  });
+
+  for (const node of nodes) {
+    if (!node.parentId) continue;
+    const parent = byId.get(node.parentId);
+    if (!parent) {
+      problems.push(`${node.id} names parent ${node.parentId}, which is not on the canvas`);
+      continue;
+    }
+    const outer = boxes.get(parent.id)!;
+    const inner = boxes.get(node.id)!;
+    if (!reviewContains(outer, inner)) {
+      problems.push(`${node.id} [${reviewBoxText(inner)}] is outside its parent ${parent.id} [${reviewBoxText(outer)}]`);
+    }
+  }
+
+  return problems;
+}
+
+/** Each node's place and size, so two layouts can be compared as a whole. */
+function placementOf(nodes: Node[]): string[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  return nodes
+    .map((node) => {
+      const box = reviewAbsoluteBox(node, byId);
+      return `${node.id} x=${box.x} y=${box.y} w=${box.width} h=${box.height} parent=${node.parentId ?? "-"}`;
+    })
+    .sort();
+}
+
+describe("FE-224 review round A - Rearrange lays out what stands outside a server box", () => {
+  function laidOut(nodes: Node[], name: string): Node[] {
+    const arranged = rearrangeGraph(nodes);
+    expect(arranged.map((node) => node.id).sort(), `${name}: every node is kept`)
+      .toEqual(nodes.map((node) => node.id).sort());
+    expect(reviewLayoutProblems(arranged), `${name}: no node covers another`).toEqual([]);
+    expect(placementOf(rearrangeGraph(arranged)), `${name}: a second Rearrange gives the same layout`)
+      .toEqual(placementOf(arranged));
+    return arranged;
+  }
+
+  function expectInside(arranged: Node[], ids: string[], parentId: string) {
+    const byId = new Map(arranged.map((node) => [node.id, node]));
+    const parentBox = reviewAbsoluteBox(byId.get(parentId)!, byId);
+    for (const id of ids) {
+      expect(
+        reviewContains(parentBox, reviewAbsoluteBox(byId.get(id)!, byId)),
+        `${id} stays inside ${parentId}`,
+      ).toBe(true);
+    }
+  }
+
+  it("keeps three applications of a group clear of the two servers the group also holds", () => {
+    const nodes: Node[] = [
+      reviewBoxNode("group-1", "groupNode", 0, 0, 120, 90),
+      reviewBoxNode("srv-in-1", "serverNode", 5, 5, 300, 200, { parentId: "group-1", extent: "parent" }),
+      reviewAppNode("srv-in-1-app", "srv-in-1"),
+      reviewBoxNode("srv-in-2", "serverNode", 5, 5, 300, 200, { parentId: "group-1", extent: "parent" }),
+      reviewAppNode("srv-in-2-app", "srv-in-2"),
+      reviewAppNode("group-app-1", "group-1", 5, 5),
+      reviewAppNode("group-app-2", "group-1", 5, 5),
+      reviewAppNode("group-app-3", "group-1", 5, 5),
+    ];
+
+    const arranged = laidOut(nodes, "group with two servers and three applications");
+    expectInside(arranged, ["srv-in-1", "srv-in-2", "group-app-1", "group-app-2", "group-app-3"], "group-1");
+  });
+
+  it("puts the applications of a frame that holds no box in rows the frame can hold", () => {
+    const nodes: Node[] = [
+      reviewBoxNode("frame-1", "boundaryFrame", 0, 0, 120, 90),
+      reviewAppNode("frame-app-1", "frame-1"),
+      reviewAppNode("frame-app-2", "frame-1"),
+      reviewAppNode("frame-app-3", "frame-1"),
+    ];
+
+    const arranged = laidOut(nodes, "frame with applications only");
+    expectInside(arranged, ["frame-app-1", "frame-app-2", "frame-app-3"], "frame-1");
+  });
+
+  it("keeps an application inside a group inside a frame clear of the server that group holds", () => {
+    const nodes: Node[] = [
+      reviewBoxNode("frame-1", "boundaryFrame", 0, 0, 120, 90),
+      reviewBoxNode("group-1", "groupNode", 5, 5, 100, 80, { parentId: "frame-1", extent: "parent" }),
+      reviewBoxNode("srv-in", "serverNode", 5, 5, 300, 200, { parentId: "group-1", extent: "parent" }),
+      reviewAppNode("srv-in-app", "srv-in"),
+      reviewAppNode("group-app-1", "group-1", 5, 5),
+      reviewAppNode("group-app-2", "group-1", 5, 5),
+      reviewAppNode("frame-app-1", "frame-1", 5, 5),
+    ];
+
+    const arranged = laidOut(nodes, "frame holding a group that holds an application");
+    expectInside(arranged, ["group-1", "frame-app-1"], "frame-1");
+    expectInside(arranged, ["srv-in", "group-app-1", "group-app-2"], "group-1");
+    expectInside(arranged, ["srv-in-app"], "srv-in");
+  });
+
+  it("gives applications without a parent an own block in rows, clear of every box and of the external column", () => {
+    const nodes: Node[] = [
+      reviewBoxNode("srv-1", "serverNode", 150, 150, 300, 200),
+      reviewAppNode("loose-app-1", undefined, 0, 0),
+      reviewAppNode("loose-app-2", undefined, 0, 0),
+      reviewExternalNode("external-svc-1", "svc-1", "Stripe", 0, 0),
+    ];
+
+    const arranged = laidOut(nodes, "two applications without a parent");
+    const byId = new Map(arranged.map((node) => [node.id, node]));
+    const first = byId.get("loose-app-1")!;
+    const second = byId.get("loose-app-2")!;
+    expect(first.position.x, "the two applications without a parent form one block").toBe(second.position.x);
+    expect(second.position.y, "the two applications without a parent stand in rows").toBeGreaterThan(first.position.y);
+
+    const externalBox = reviewAbsoluteBox(byId.get("external-svc-1")!, byId);
+    for (const id of ["loose-app-1", "loose-app-2"]) {
+      expect(
+        reviewIntersects(reviewAbsoluteBox(byId.get(id)!, byId), externalBox),
+        `${id} is clear of the external column`,
+      ).toBe(false);
+    }
+  });
+
+  it("moves a restricted resource out from under a server box", () => {
+    const nodes: Node[] = [
+      reviewBoxNode("srv-1", "serverNode", 100, 100, 300, 200),
+      restrictedResourceNode("restricted-1", 150, 150),
+      reviewExternalNode("external-svc-1", "svc-1", "Stripe", 0, 0),
+    ];
+
+    const arranged = laidOut(nodes, "one restricted resource");
+    expect(
+      arranged.find((node) => node.id === "restricted-1")!.position,
+      "the restricted resource no longer stands under the server",
+    ).not.toEqual({ x: 150, y: 150 });
+  });
+});
+
+describe("FE-224 review round B - an external service without a saved place takes the first free row", () => {
+  const savedId = (index: number) => `44444444-4444-4444-8444-${String(index).padStart(12, "0")}`;
+
+  const savedServer: SavedNode = {
+    id: "srv-1", nodeType: "server", label: "srv-1-host", x: 100, y: 100, width: 300, height: 200,
+    parentNodeId: null, referenceId: "srv-1",
+  };
+
+  function savedExternal(index: number, serviceId: string, name: string, x: number, y: number): SavedNode {
+    return {
+      id: savedId(index), nodeType: "external", label: name, x, y, width: null, height: null,
+      parentNodeId: null, referenceId: serviceId,
+    };
+  }
+
+  function liveWith(serviceIds: string[]) {
+    return mapDependencyGraph({
+      servers: [serverDto("srv-1", 1)],
+      externalServices: serviceIds.map((id) => externalDto(id, id === "svc-1" ? "Stripe" : id === "svc-2" ? "SendGrid" : `Service ${id}`)),
+      connections: [],
+    } as never);
+  }
+
+  /** The place each external service stands at, keyed by its service id. */
+  function externalPlaces(nodes: Node[]): Record<string, { x: number; y: number }> {
+    return Object.fromEntries(
+      nodes
+        .filter((node) => node.type === "externalServiceNode")
+        .map((node) => [(node.data as { service: { id: string } }).service.id, node.position]),
+    ) as Record<string, { x: number; y: number }>;
+  }
+
+  it("puts an unplaced external service in the next free row below a saved one", () => {
+    const restored = restoreTopologyState({
+      version: 3,
+      nodes: [savedServer, savedExternal(1, "svc-1", "Stripe", 520, 120)],
+      edges: [],
+    }, liveWith(["svc-1", "svc-2"]));
+
+    const places = externalPlaces(restored.nodes);
+    expect(Object.keys(places).sort(), "both external services are on the canvas").toEqual(["svc-1", "svc-2"]);
+    expect(places["svc-1"], "the saved place is kept").toEqual({ x: 520, y: 120 });
+    expect(places["svc-2"], "the unplaced service takes row 1, the first free row").toEqual({ x: 520, y: 230 });
+    expect(
+      reviewIntersects(
+        { ...places["svc-1"], ...REVIEW_EXTERNAL_SIZE },
+        { ...places["svc-2"], ...REVIEW_EXTERNAL_SIZE },
+      ),
+      "the two external services do not stand on each other",
+    ).toBe(false);
+  });
+
+  it("gives two unplaced services the free rows between and after the saved ones", () => {
+    const restored = restoreTopologyState({
+      version: 3,
+      nodes: [
+        savedServer,
+        savedExternal(1, "svc-1", "Stripe", 520, 120),
+        savedExternal(2, "svc-2", "SendGrid", 520, 340),
+      ],
+      edges: [],
+    }, liveWith(["svc-1", "svc-2", "svc-3", "svc-4"]));
+
+    const places = externalPlaces(restored.nodes);
+    expect(Object.keys(places).sort(), "all four external services are on the canvas")
+      .toEqual(["svc-1", "svc-2", "svc-3", "svc-4"]);
+    expect(places["svc-1"], "row 0 stays saved").toEqual({ x: 520, y: 120 });
+    expect(places["svc-2"], "row 2 stays saved").toEqual({ x: 520, y: 340 });
+    expect(places["svc-3"], "the first unplaced service takes the free row 1").toEqual({ x: 520, y: 230 });
+    expect(places["svc-4"], "the second unplaced service takes the free row 3").toEqual({ x: 520, y: 450 });
+  });
+
+  it("keeps a saved place dragged half over row 1 and skips the row it touches", () => {
+    const restored = restoreTopologyState({
+      version: 3,
+      nodes: [savedServer, savedExternal(1, "svc-1", "Stripe", 520, 215)],
+      edges: [],
+    }, liveWith(["svc-1", "svc-2", "svc-3"]));
+
+    const places = externalPlaces(restored.nodes);
+    expect(places["svc-1"], "the dragged place is kept as saved").toEqual({ x: 520, y: 215 });
+    expect(places["svc-2"], "row 0 is the first free row").toEqual({ x: 520, y: 120 });
+    expect(places["svc-3"], "row 1 is touched by the dragged box, so the service takes row 2")
+      .toEqual({ x: 520, y: 340 });
+    for (const serviceId of ["svc-2", "svc-3"]) {
+      expect(
+        reviewIntersects(
+          { ...places["svc-1"], ...REVIEW_EXTERNAL_SIZE },
+          { ...places[serviceId], ...REVIEW_EXTERNAL_SIZE },
+        ),
+        `${serviceId} does not land on the dragged one`,
+      ).toBe(false);
+    }
+  });
+
+  it("skips a row an application without a parent stands in", () => {
+    const restored = restoreTopologyState({
+      version: 3,
+      nodes: [
+        savedServer,
+        savedExternal(1, "svc-1", "Stripe", 520, 120),
+        {
+          id: "mapping-srv-1-1", nodeType: "application", label: "srv-1 app 1", x: 520, y: 230,
+          width: null, height: null, parentNodeId: null, referenceId: "mapping-srv-1-1",
+        },
+      ],
+      edges: [],
+    }, liveWith(["svc-1", "svc-2"]));
+
+    const looseApp = restored.nodes.find((node) => node.id === "mapping-srv-1-1");
+    expect(looseApp, "the application without a parent is on the canvas").toBeTruthy();
+    expect(looseApp!.parentId, "the application has no parent").toBeUndefined();
+    expect(looseApp!.position, "the application stands in row 1 of the column").toEqual({ x: 520, y: 230 });
+
+    const places = externalPlaces(restored.nodes);
+    expect(places["svc-1"], "row 0 stays saved").toEqual({ x: 520, y: 120 });
+    expect(places["svc-2"], "row 1 is touched by the application, so the service takes row 2")
+      .toEqual({ x: 520, y: 340 });
   });
 });

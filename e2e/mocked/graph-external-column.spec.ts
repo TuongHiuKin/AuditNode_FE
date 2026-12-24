@@ -134,6 +134,13 @@ async function openDependencies(page: Page) {
   await page.locator("#login-username").fill("mock-owner");
   await page.locator("#login-password").fill("mock-password");
   await page.locator("#login-submit").click();
+  // From here on every page load restores the session with POST /api/v1/auth/refresh (the app
+  // asks for a new token on boot). The route is added only after the sign-in submit, because a
+  // mocked refresh before it would sign the fresh browser context in and the login form would
+  // never show.
+  await page.route(/\/api\/v1\/auth\/refresh$/, (route) =>
+    route.fulfill({ json: { accessToken: "mock-owner-token", expiresIn: 300 } }),
+  );
   await expect(page.getByRole("link", { name: /servers/i })).toBeVisible({ timeout: 15000 });
 
   await page.getByRole("link", { name: "Dependencies", exact: true }).click();
@@ -244,12 +251,18 @@ async function flowPosition(page: Page, nodeId: string): Promise<{ x: number; y:
   return { x: reading!.box.x, y: reading!.box.y };
 }
 
-async function dragNode(page: Page, nodeId: string, deltaX: number, deltaY: number) {
+async function dragNode(
+  page: Page,
+  nodeId: string,
+  deltaX: number,
+  deltaY: number,
+  grab: { x: number; y: number } = { x: 0.5, y: 0.5 },
+) {
   const node = page.locator(`.react-flow__node[data-id="${nodeId}"]`).first();
   const box = await node.boundingBox();
   expect(box, `node ${nodeId} has a layout box`).toBeTruthy();
-  const startX = box!.x + box!.width / 2;
-  const startY = box!.y + box!.height / 2;
+  const startX = box!.x + box!.width * grab.x;
+  const startY = box!.y + box!.height * grab.y;
   await page.mouse.move(startX, startY);
   await page.mouse.down();
   await page.mouse.move(startX + deltaX, startY + deltaY, { steps: 12 });
@@ -257,6 +270,23 @@ async function dragNode(page: Page, nodeId: string, deltaX: number, deltaY: numb
   await page.evaluate(
     () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
   );
+}
+
+/** Width of the canvas pane; the details panel narrows it while it is open. */
+async function canvasPaneWidth(page: Page): Promise<number> {
+  return page.evaluate(() => document.querySelector<HTMLElement>(".react-flow")?.getBoundingClientRect().width ?? 0);
+}
+
+/**
+ * A selection opens the details panel, which narrows the canvas pane so the external column is
+ * covered and the next drag cannot reach its node. Close it again, and wait for the pane to get
+ * its width back.
+ */
+async function closeDetailsPanel(page: Page, canvasWidth: number) {
+  const close = page.getByRole("button", { name: "Close panel" });
+  if (!(await close.isVisible())) return;
+  await close.click();
+  await expect.poll(() => canvasPaneWidth(page), { timeout: 5000 }).toBeGreaterThanOrEqual(canvasWidth - 1);
 }
 
 async function dragHandle(page: Page, from: string, to: string) {
@@ -329,12 +359,21 @@ test.describe("External services stand in their own column beside the farthest s
     await openDependencies(page);
 
     // Mess the canvas the way dragging does: a server on top of the other, both external services
-    // over the servers.
-    await dragNode(page, "srv-b", -420, 0);
+    // over the servers. A server box is grabbed at its top-left corner (its header), not at its
+    // centre, which would grab an application inside it.
+    const canvasWidth = await canvasPaneWidth(page);
+    await dragNode(page, "srv-b", -420, 0, { x: 0.08, y: 0.06 });
+    await closeDetailsPanel(page, canvasWidth);
     await dragNode(page, "external-svc-stripe", -760, 180);
+    await closeDetailsPanel(page, canvasWidth);
     await dragNode(page, "external-svc-mail", -760, 240);
+    await closeDetailsPanel(page, canvasWidth);
     const messed = canvasProblems(await readNodes(page));
     expect(messed.length, `precondition: the dragged canvas has a box covering another (${messed.join("; ")})`).toBeGreaterThan(0);
+    expect(
+      messed.some((problem) => problem.includes(" covers ")),
+      `precondition: a dragged box covers another box (${messed.join("; ")})`,
+    ).toBe(true);
 
     await page.getByRole("button", { name: /rearrange/i }).click();
 
