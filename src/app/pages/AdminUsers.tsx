@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import axios from "axios";
 import { Search, Users } from "lucide-react";
 import { toast } from "sonner";
+import { useHeader } from "@/app/hooks/useHeader";
 import { useAdminUsers } from "@/features/admin-users/api/useAdminUsers";
 import type { AdminUser } from "@/features/admin-users/api/adminUsers";
 
@@ -12,6 +13,16 @@ export function AdminUsers() {
   const [page, setPage] = useState(0);
   const [draft, setDraft] = useState({ username: "", email: "", password: "" });
   const { users, status, create, role, remove, size } = useAdminUsers(search, page);
+  const { setHeader } = useHeader();
+
+  useEffect(() => {
+    setHeader(
+      ["ADMINISTRATION", "USERS"],
+      "User management",
+      "Manage identities and system administrators.",
+      <Users size={20} />,
+    );
+  }, [setHeader]);
 
   const changeRole = async (user: AdminUser) => {
     const systemAdmin = !user.isSystemAdmin;

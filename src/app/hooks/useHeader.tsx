@@ -53,8 +53,9 @@ export function HeaderProvider({ children }: { children: ReactNode }) {
 
 export function useHeader() {
   const context = useContext(HeaderContext);
+  // A page rendered on its own (outside the layout) has no header to set; it still renders.
   if (context === undefined) {
-    throw new Error("useHeader must be used within a HeaderProvider");
+    return { breadcrumbs: [], title: "", subtitle: "", icon: null, setHeader: () => undefined };
   }
   return context;
 }
