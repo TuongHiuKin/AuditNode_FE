@@ -133,19 +133,25 @@ test("the page header names the External services page", async ({ page }) => {
   await expect(page.locator("header").first()).toContainText(/external services/i);
 });
 
-test("the form and the table fill the content area at 1440 px", async ({ page }) => {
+test("the bar and the table fill the content area at 1440 px", async ({ page }) => {
   await openExternalServices(page);
 
   const layout = await page.evaluate(() => {
     const main = document.querySelector("main");
-    const form = main?.querySelector("form");
+    const heading = main?.querySelector("h1") as HTMLElement | null;
+    const search = main?.querySelector('input[aria-label="Search external services"]') as HTMLElement | null;
+    const button = Array.from(main?.querySelectorAll("button") ?? []).find(
+      (candidate) => (candidate.textContent ?? "").trim() === "Record service",
+    ) as HTMLElement | null;
     const table = main?.querySelector("table");
-    if (!main || !form || !table) return null;
+    if (!main || !heading || !search || !button || !table) return null;
 
-    // The content area is the box that holds both the form and the table, minus its own padding.
-    let pageBox: HTMLElement | null = form.parentElement;
-    while (pageBox && !pageBox.contains(table)) pageBox = pageBox.parentElement;
-    if (!pageBox) return null;
+    // The bar is the row that holds both the search box and the Record service button.
+    let bar: HTMLElement | null = search.parentElement;
+    while (bar && !bar.contains(button)) bar = bar.parentElement;
+    // The content area is the box that holds both the bar and the table, minus its own padding.
+    const pageBox: HTMLElement | null = heading.parentElement;
+    if (!bar || !pageBox) return null;
     const style = getComputedStyle(pageBox);
     const contentWidth = pageBox.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
 
@@ -161,16 +167,16 @@ test("the form and the table fill the content area at 1440 px", async ({ page })
 
     return {
       contentWidth,
-      formWidth: form.getBoundingClientRect().width,
+      barWidth: bar.getBoundingClientRect().width,
       tableWidth: tableBox.getBoundingClientRect().width,
     };
   });
 
-  expect(layout, "the page renders no form and table to measure").not.toBeNull();
-  const { contentWidth, formWidth, tableWidth } = layout!;
+  expect(layout, "the page renders no bar and table to measure").not.toBeNull();
+  const { contentWidth, barWidth, tableWidth } = layout!;
   expect(
-    Math.abs(formWidth - contentWidth),
-    `the form is ${formWidth.toFixed(1)} px wide, the content area ${contentWidth.toFixed(1)} px`,
+    Math.abs(barWidth - contentWidth),
+    `the bar is ${barWidth.toFixed(1)} px wide, the content area ${contentWidth.toFixed(1)} px`,
   ).toBeLessThanOrEqual(1);
   expect(
     Math.abs(tableWidth - contentWidth),
@@ -204,7 +210,8 @@ test("a service is edited in its own row and its stored notes are sent back unch
   const nameField = row.locator("input").first();
   await expect(nameField, "the row does not turn into fields in place").toHaveValue("Stripe payments");
   await expect(nameField).toBeVisible();
-  await expect(page.locator("main form").first().getByLabel(/^name\b/i)).toHaveValue("");
+  await expect(page.locator("main form"), "editing a row opened the create dialog").toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await nameField.fill("Stripe payments EU");
   await row.getByRole("button", { name: /^save/i }).click();
 
@@ -233,9 +240,9 @@ test("at 390 px the table scrolls inside its own box and the page does not scrol
 
   const narrow = await page.evaluate(() => {
     const main = document.querySelector("main");
-    const form = main?.querySelector("form");
+    const search = main?.querySelector('input[aria-label="Search external services"]');
     const table = main?.querySelector("table");
-    if (!main || !form || !table) return null;
+    if (!main || !search || !table) return null;
 
     type Ancestor = {
       tag: string;
@@ -243,7 +250,7 @@ test("at 390 px the table scrolls inside its own box and the page does not scrol
       overflowX: string;
       client: number;
       scroll: number;
-      containsForm: boolean;
+      containsSearch: boolean;
       isScrollBox: boolean;
     };
     const ancestors: Ancestor[] = [];
@@ -256,7 +263,7 @@ test("at 390 px the table scrolls inside its own box and the page does not scrol
         overflowX: style.overflowX,
         client: element.clientWidth,
         scroll: element.scrollWidth,
-        containsForm: element.contains(form),
+        containsSearch: element.contains(search),
         isScrollBox: false,
       };
       if (!scrollBox && (style.overflowX === "auto" || style.overflowX === "scroll")) {
@@ -274,10 +281,10 @@ test("at 390 px the table scrolls inside its own box and the page does not scrol
     };
   });
 
-  expect(narrow, "the page renders no form and table to measure").not.toBeNull();
+  expect(narrow, "the page renders no search box and table to measure").not.toBeNull();
   const { ancestors, scrollBox, documentScroll, viewportWidth } = narrow!;
   expect(scrollBox, "no box of its own scrolls the table sideways").not.toBeNull();
-  expect(scrollBox!.containsForm, "the table scrolls the whole page sideways, form included").toBe(false);
+  expect(scrollBox!.containsSearch, "the table scrolls the whole page sideways, bar included").toBe(false);
   expect(
     scrollBox!.scroll,
     `the table's own box is ${scrollBox!.client} px wide and its content ${scrollBox!.scroll} px: it does not scroll`,
