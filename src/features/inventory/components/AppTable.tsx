@@ -66,6 +66,7 @@ export function AppTable({
   onSelectRow = () => {},
   onSelectAll = () => {},
   isSelectionMode = false,
+  selectionPurpose = null,
   selectedColumns = [],
   toggleColumn = () => {},
   toolbarEl = null,
@@ -81,6 +82,8 @@ export function AppTable({
   onSelectRow?: (id: string) => void;
   onSelectAll?: (ids: string[]) => void;
   isSelectionMode?: boolean;
+  /** What the open selection is for: an export chooses columns, a move only picks rows. */
+  selectionPurpose?: "export" | "move" | null;
   selectedColumns?: string[];
   toggleColumn?: (key: string) => void;
   toolbarEl?: HTMLDivElement | null;
@@ -209,7 +212,20 @@ export function AppTable({
   }, [apps, searchQuery, riskFilter, filterId]);
 
   const allIdsOnPage = useMemo(() => filteredApps.map((app: AppRow) => app.id!).filter(Boolean), [filteredApps]);
-  const isAllSelected = allIdsOnPage.length > 0 && allIdsOnPage.every((id: string) => selectedIds.includes(id));
+  /** The move purpose leaves out the rows the user may not edit; an export may take every row. */
+  const movePurpose = isSelectionMode && selectionPurpose === "move";
+  const canToggleColumns = isSelectionMode && !movePurpose;
+  const selectableIdsOnPage = useMemo(
+    () => (movePurpose
+      ? filteredApps
+        .filter((app: AppRow) => app.capabilities?.canEditProperties === true)
+        .map((app: AppRow) => app.id!)
+        .filter(Boolean)
+      : allIdsOnPage),
+    [filteredApps, movePurpose, allIdsOnPage],
+  );
+  const isAllSelected = selectableIdsOnPage.length > 0
+    && selectableIdsOnPage.every((id: string) => selectedIds.includes(id));
 
   const toggleRow = (id: string) =>
     setExpandedRows((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -328,7 +344,7 @@ export function AppTable({
                 {isSelectionMode && (
                   <th className="px-6 py-4 w-12">
                     <div 
-                      onClick={() => onSelectAll(allIdsOnPage)}
+                      onClick={() => onSelectAll(selectableIdsOnPage)}
                       className={`w-4 h-4 rounded border flex items-center justify-center cursor-pointer transition-all ${
                         isAllSelected ? "bg-primary border-primary" : "border-border hover:border-muted-foreground"
                       }`}
@@ -349,12 +365,12 @@ export function AppTable({
                     <th 
                       key={col.key} 
                       className={`px-3 py-2 font-label text-[10px] font-bold uppercase tracking-widest transition-all duration-200 ${
-                        isSelectionMode ? "cursor-pointer" : ""
+                        canToggleColumns ? "cursor-pointer" : ""
                       }`}
-                      onClick={() => isSelectionMode && toggleColumn(col.key)}
+                      onClick={() => canToggleColumns && toggleColumn(col.key)}
                     >
                       <div className={`px-3 py-2 rounded-md border transition-all duration-200 ${
-                        isSelectionMode 
+                        canToggleColumns
                           ? isSelected 
                             ? "bg-primary/20 border-primary text-primary-strong shadow-[0_0_10px_rgba(195,57,81,0.1)]" 
                             : "bg-transparent border-transparent hover:bg-surface-hover text-muted-foreground"
@@ -413,6 +429,7 @@ export function AppTable({
                         onMigrateClick={onMigrateClick}
                         onDeleteClick={onDeleteClick}
                         isSelectionMode={isSelectionMode}
+                        movePurpose={movePurpose}
                       />
                     )
                   )}
@@ -526,7 +543,7 @@ function AppRowEditor({
 
 // ── AppRowItem ────────────────────────────────────────────────────────────────
 function AppRowItem({
-  app, expanded, isSelected, onSelect, onToggle, onDepClick, onEditClick, editButtonId, onMigrateClick, onDeleteClick, isSelectionMode,
+  app, expanded, isSelected, onSelect, onToggle, onDepClick, onEditClick, editButtonId, onMigrateClick, onDeleteClick, isSelectionMode, movePurpose,
 }: { 
   app: AppRow; 
   expanded: boolean; 
@@ -539,25 +556,59 @@ function AppRowItem({
   onMigrateClick: (id: string) => void;
   onDeleteClick: (id: string, name: string) => void;
   isSelectionMode: boolean;
+  /** The move selection only takes rows the user may edit, and marks them with a real checkbox. */
+  movePurpose?: boolean;
 }) {
   const riskStyle =
     app.risk === "Critical" || app.risk === "High" ? "text-danger bg-danger/10 border-danger/20" :
     app.risk === "Medium"   ? "text-warning bg-warning/10 border-warning/20" :
                               "text-muted-foreground bg-surface-hover border-border";
+  const canEditRow = app.capabilities?.canEditProperties === true;
+  const selectable = !movePurpose || canEditRow;
+  const rowSelect = () => {
+    if (selectable) onSelect();
+  };
+  const rowNoticeId = `row-move-notice-${app.id}`;
   return (
     <>
       <tr className={`group cursor-pointer border-b border-border last:border-0 hover:bg-white/[0.02] transition-colors ${expanded ? "bg-surface/60" : ""} ${isSelected ? "bg-primary/5" : ""}`}
-        onClick={isSelectionMode ? onSelect : onToggle}>
+        onClick={isSelectionMode ? rowSelect : onToggle}>
         {isSelectionMode && (
           <td className="px-6 py-4" onClick={(e) => e.stopPropagation()}>
-            <div 
-              onClick={onSelect}
-              className={`w-4 h-4 rounded border flex items-center justify-center cursor-pointer transition-all ${
-                isSelected ? "bg-primary border-primary" : "border-border hover:border-muted-foreground"
-              }`}
-            >
-              {isSelected && <Check size={10} className="text-primary-foreground" />}
-            </div>
+            {movePurpose ? (
+              canEditRow ? (
+                <input
+                  type="checkbox"
+                  checked={isSelected}
+                  onChange={() => onSelect()}
+                  aria-label={app.appName}
+                  className="h-4 w-4 cursor-pointer accent-primary"
+                />
+              ) : (
+                <>
+                  <input
+                    type="checkbox"
+                    checked={false}
+                    readOnly
+                    disabled
+                    aria-label={app.appName}
+                    aria-describedby={rowNoticeId}
+                    title="You do not have permission to move this application."
+                    className="h-4 w-4 cursor-not-allowed opacity-50"
+                  />
+                  <span id={rowNoticeId} className="sr-only">You do not have permission to move this application.</span>
+                </>
+              )
+            ) : (
+              <div 
+                onClick={onSelect}
+                className={`w-4 h-4 rounded border flex items-center justify-center cursor-pointer transition-all ${
+                  isSelected ? "bg-primary border-primary" : "border-border hover:border-muted-foreground"
+                }`}
+              >
+                {isSelected && <Check size={10} className="text-primary-foreground" />}
+              </div>
+            )}
           </td>
         )}
         <td className="px-6 py-4 font-label text-[11px] font-bold text-foreground flex items-center gap-2 tracking-tight">
@@ -568,7 +619,7 @@ function AppRowItem({
         </td>
         <td className="px-6 py-4 font-medium text-sm text-foreground/90">
           <div>{app.appName}</div>
-          {app.description && <div className="text-[10px] text-muted-foreground/60 font-normal mt-0.5">{app.description}</div>}
+          {app.description && <div className="text-[10px] text-muted-foreground font-normal mt-0.5">{app.description}</div>}
           <div className="mt-1 text-[10px] text-muted-foreground">{app.effectivePermission === "owner" ? "Owned by you" : `Shared by ${app.ownerUserId} · ${app.effectivePermission}`}</div>
         </td>
         <td className="px-6 py-4 text-sm text-muted-foreground/80">{app.ownerTeam}</td>

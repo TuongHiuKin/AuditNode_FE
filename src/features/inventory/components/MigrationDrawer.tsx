@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
 import { useForm } from "react-hook-form";
 import { X, Loader2, Save, ChevronDown, MoveHorizontal } from "lucide-react";
+import { Portal } from "@/shared/ui/Portal";
 import { toast } from "sonner";
 import { Schemas } from "@/shared/api/client";
 import { ServerService } from "@/services/serverService";
@@ -116,7 +116,8 @@ export function MigrationDrawer({
 
   if (!mounted) return null;
 
-  return createPortal(
+  return (
+    <Portal>
     <div className={`fixed inset-0 z-[110] flex justify-end ${isOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
       <div 
         className={`absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${isOpen ? 'opacity-100' : 'opacity-0'}`} 
@@ -219,8 +220,8 @@ export function MigrationDrawer({
           </div>
         </div>
       </div>
-    </div>,
-    document.body
+    </div>
+    </Portal>
   );
 }
 

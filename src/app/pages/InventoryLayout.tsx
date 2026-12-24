@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState, useEffect, useCallback, useRef } from "react";
 import { NavLink, Outlet, useOutletContext, useLocation } from "react-router";
-import { Server, Grid, Download, ChevronDown, FileText, Upload, X, ArrowRight, Plus } from "lucide-react";
+import { Server, Grid, Download, ChevronDown, FileText, Upload, X, ArrowRight, Plus, MoveRight } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useHeader } from "@/app/hooks/useHeader";
@@ -20,9 +20,13 @@ import { getErrorMessage } from "@/shared/utils/errorUtils";
 
 import { RegisterModal } from "@/features/inventory/components/RegisterModal";
 import { CreateDatacenterModal } from "@/features/inventory/components/CreateDatacenterModal";
+import { MoveApplicationsDialog } from "@/features/inventory/components/MoveApplicationsDialog";
 
 const BulkImportModal = lazy(() => import("@/features/inventory/components/BulkImportModal")
   .then((module) => ({ default: module.BulkImportModal })));
+
+/** What an open selection is for: an export picks columns as well, a move only picks rows. */
+type SelectionPurpose = "export" | "move";
 
 // Context type shared with child routes
 type InventoryOutletContext = {
@@ -31,6 +35,8 @@ type InventoryOutletContext = {
   onSelectRow: (id: string) => void;
   onSelectAll: (ids: string[]) => void;
   isSelectionMode: boolean;
+  /** Null while no selection is open. */
+  selectionPurpose: SelectionPurpose | null;
   selectedColumns: string[];
   toggleColumn: (key: string) => void;
   toolbarEl: HTMLDivElement | null;
@@ -90,7 +96,9 @@ export function InventoryLayout() {
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [isCreateDcOpen, setIsCreateDcOpen] = useState(false);
   const [exportFormat, setExportFormat] = useState<ExportFormat>("excel");
-  const [isSelectionMode, setIsSelectionMode] = useState(false);
+  const [selectionPurpose, setSelectionPurpose] = useState<SelectionPurpose | null>(null);
+  const [isMoveDialogOpen, setIsMoveDialogOpen] = useState(false);
+  const isSelectionMode = selectionPurpose !== null;
   const [isExporting, setIsExporting] = useState(false);
   const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null);
   
@@ -162,14 +170,31 @@ export function InventoryLayout() {
   };
 
   const enableSelectionMode = (format: ExportFormat) => {
+    if (rowEditGuard.current?.()) return;
     setExportFormat(format);
-    setIsSelectionMode(true);
+    setSelectionPurpose("export");
     setIsExportOpen(false);
   };
 
   const disableSelectionMode = () => {
-    setIsSelectionMode(false);
+    setSelectionPurpose(null);
     setSelectedIds([]);
+  };
+
+  /** The move selection starts only while no changed row would be lost by leaving it. */
+  const startMoveSelection = () => {
+    if (rowEditGuard.current?.()) return;
+    setSelectionPurpose("move");
+    setSelectedIds([]);
+  };
+
+  /** After a move that worked: the selection ends and the maps load the new placement. */
+  const handleMoved = () => {
+    setIsMoveDialogOpen(false);
+    setSelectionPurpose(null);
+    setSelectedIds([]);
+    void queryClient.invalidateQueries({ queryKey: ["catalog"] });
+    void queryClient.invalidateQueries({ queryKey: ["catalog-graph"] });
   };
 
   const handleExportNow = async () => {
@@ -256,7 +281,7 @@ export function InventoryLayout() {
 
         {/* Right: Action Buttons */}
         <div className="flex min-w-0 flex-wrap items-center gap-3">
-          {isSelectionMode ? (
+          {selectionPurpose === "export" ? (
             <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 bg-primary/5 border border-primary/20 px-4 py-1.5 rounded-xl animate-in slide-in-from-right-4 duration-300">
               <div className="flex min-w-0 flex-col">
                 <p className="text-[10px] text-primary-strong font-bold uppercase tracking-widest leading-none mb-0.5 font-label">Export Selection Mode</p>
@@ -283,6 +308,38 @@ export function InventoryLayout() {
                     <Download size={16} />
                   )}
                   {isExporting ? "Exporting..." : "Export Now"}
+                </button>
+              </div>
+            </div>
+          ) : selectionPurpose === "move" ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 bg-primary/5 border border-primary/20 px-4 py-1.5 rounded-xl animate-in slide-in-from-right-4 duration-300">
+              <div className="flex min-w-0 flex-col">
+                <p className="text-[10px] text-primary-strong font-bold uppercase tracking-widest leading-none mb-0.5 font-label">Move Selection Mode</p>{" "}
+                <p className="text-sm font-semibold text-foreground">
+                  {selectedIds.length === 0
+                    ? "Select applications to move..."
+                    : `${selectedIds.length} ${selectedIds.length === 1 ? "application" : "applications"} selected`}
+                </p>
+              </div>
+              <div className="hidden h-8 w-[1px] bg-primary/20 mx-1 md:block" />
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={disableSelectionMode}
+                  className="px-4 h-[34px] text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (selectedIds.length > 0) setIsMoveDialogOpen(true);
+                  }}
+                  disabled={selectedIds.length === 0}
+                  className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-5 py-2 rounded-lg text-sm font-bold transition-all shadow-[0_0_20px_oklch(0.62_0.22_25/0.2)] disabled:opacity-50 disabled:shadow-none min-w-[140px] justify-center"
+                >
+                  <MoveRight size={16} />
+                  Move to server
                 </button>
               </div>
             </div>
@@ -338,6 +395,25 @@ export function InventoryLayout() {
                 </div>
               </div>
 
+              {currentTab.type === "applications" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (canEditInventory) startMoveSelection();
+                  }}
+                  disabled={!canEditInventory}
+                  title={!canEditInventory ? "You do not have permission to do this." : "Move to server"}
+                  className={`border px-3.5 h-9 rounded-lg text-sm font-semibold flex items-center gap-2 transition-all shadow-sm ${
+                    canEditInventory
+                      ? "bg-surface hover:bg-surface-hover border-border text-foreground ring-1 ring-transparent hover:ring-border"
+                      : "bg-surface/50 border-border/50 text-muted-foreground/50 cursor-not-allowed"
+                  }`}
+                >
+                  <MoveRight size={15} className="text-muted-foreground" />
+                  Move to server
+                </button>
+              )}
+
               <div className="hidden h-5 w-px bg-border mx-1 md:block" />
 
               <button
@@ -376,6 +452,7 @@ export function InventoryLayout() {
             onSelectRow, 
             onSelectAll, 
             isSelectionMode,
+            selectionPurpose,
             selectedColumns,
             toggleColumn,
             toolbarEl,
@@ -409,6 +486,13 @@ export function InventoryLayout() {
             setIsCreateDcOpen(false);
             onRefresh();
           }}
+        />
+      )}
+      {isMoveDialogOpen && (
+        <MoveApplicationsDialog
+          selectedIds={selectedIds}
+          onClose={() => setIsMoveDialogOpen(false)}
+          onMoved={handleMoved}
         />
       )}
     </div>

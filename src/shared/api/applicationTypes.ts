@@ -59,6 +59,34 @@ export interface MigrateApplicationRequest {
   portNumber: number;
 }
 
+/** One deployment the user asks to move to the target server. */
+export interface MoveDeploymentItemRequest {
+  portMappingId: string;
+  portNumber: number;
+}
+
+export interface MoveDeploymentsRequest {
+  targetServerId: string;
+  items: MoveDeploymentItemRequest[];
+}
+
+/** One deployment of a move answer, with the conflict the server found for it. */
+export interface MoveDeploymentItemResult {
+  portMappingId: string;
+  applicationId: string;
+  applicationName: string;
+  currentServerId: string;
+  currentServerHostname: string;
+  currentPort: number;
+  targetPort: number;
+  conflict: string | null;
+  conflictApplicationName: string | null;
+}
+
+export interface MoveDeploymentsResult {
+  items: MoveDeploymentItemResult[];
+}
+
 export interface ApplicationFilters {
   labelKey?: string;
   labelValue?: string;
