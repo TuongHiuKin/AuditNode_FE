@@ -57,3 +57,6 @@ export type TopologyExternalServiceNode = Node<
 >;
 
 export type TopologyNode = TopologyServerNode | TopologyExternalServiceNode;
+
+/** Why the topology map has no server to draw. */
+export type TopologyEmptyReason = "no-servers" | "no-matches";
