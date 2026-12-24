@@ -148,10 +148,20 @@ async function openDependencies(page: Page) {
   await expect(page.locator(".react-flow")).toBeVisible({ timeout: 15000 });
   await expect(page.locator(".react-flow__node-serverNode")).toHaveCount(2, { timeout: 15000 });
   await expect(page.locator(".react-flow__node-externalServiceNode")).toHaveCount(2, { timeout: 15000 });
+  // A count also counts hidden nodes: React Flow renders a box hidden until it has measured it.
+  await waitForEveryNodeVisible(page);
   // Let the first fitView settle so every box is measured on the same layout.
   await page.evaluate(
     () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
   );
+}
+
+/** Every box on the canvas is drawn; a position read before that is a box nobody has measured. */
+async function waitForEveryNodeVisible(page: Page): Promise<void> {
+  await expect.poll(async () => page.evaluate(() => {
+    const nodes = Array.from(document.querySelectorAll<HTMLElement>(".react-flow__node"));
+    return nodes.filter((element) => getComputedStyle(element).visibility === "hidden").length;
+  }), { timeout: 15000, message: "every box on the canvas is drawn" }).toBe(0);
 }
 
 /** Every node on the canvas, measured in flow coordinates (viewport transform undone). */
@@ -348,6 +358,7 @@ test.describe("External services stand in their own column beside the farthest s
     await page.reload();
     await expect(page.locator(".react-flow")).toBeVisible({ timeout: 15000 });
     await expect(page.locator(".react-flow__node-externalServiceNode")).toHaveCount(2, { timeout: 15000 });
+    await waitForEveryNodeVisible(page);
 
     const after = await flowPosition(page, "external-svc-stripe");
     expect(Math.abs(after.x - moved.x), "the saved place comes back after a reload").toBeLessThan(TOLERANCE);
@@ -387,6 +398,7 @@ test.describe("External services stand in their own column beside the farthest s
     await page.reload();
     await expect(page.locator(".react-flow")).toBeVisible({ timeout: 15000 });
     await expect(page.locator(".react-flow__node-externalServiceNode")).toHaveCount(2, { timeout: 15000 });
+    await waitForEveryNodeVisible(page);
 
     const reloaded = await readNodes(page);
     for (const reading of reloaded) {
