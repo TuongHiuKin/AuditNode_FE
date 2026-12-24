@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { MemoryRouter } from "react-router";
@@ -68,15 +68,17 @@ const ROW_FIELDS = ["Name", "Type", "Environment", "Provider", "Endpoint", "Prot
 
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const tree = (
+  // A fresh element per call: rerender with the same element object bails out and never reads
+  // pageApi.services again.
+  const tree = () => (
     <QueryClientProvider client={queryClient}>
       <MemoryRouter initialEntries={["/external-services"]}>
         <ExternalServices />
       </MemoryRouter>
     </QueryClientProvider>
   );
-  const result = render(tree);
-  return { ...result, reloadPage: () => result.rerender(tree) };
+  const result = render(tree());
+  return { ...result, reloadPage: () => result.rerender(tree()) };
 }
 
 /** Service rows in table order; the first row (index 0) is the header row. */
@@ -231,5 +233,141 @@ describe("the list reloading under an open row", () => {
       id: "svc-relay",
       input: expect.objectContaining({ name: "Legacy mail relay EU", notes: null }),
     });
+  });
+});
+
+describe("an open row that leaves the list", () => {
+  it("keeps the editor as the first row when the search hides it, Cancel closes it and another row opens", async () => {
+    const user = userEvent.setup();
+    const { reloadPage } = renderPage();
+    await openEdit(user, 0);
+
+    const nameField = within(serviceRow(0)).getByDisplayValue("Stripe payments");
+    await user.clear(nameField);
+    await user.type(nameField, "Stripe payments EU");
+
+    pageApi.services = [{ ...mailRelay }];
+    reloadPage();
+
+    expect(within(serviceRow(0)).getByDisplayValue("Stripe payments EU")).toBeVisible();
+    expect(within(serviceRow(0)).getByRole("button", { name: /^save/i })).toBeVisible();
+    expect(within(serviceRow(0)).getByRole("button", { name: /^cancel/i })).toBeVisible();
+    expect(within(serviceRow(1)).getByText("Legacy mail relay")).toBeVisible();
+
+    await user.click(within(serviceRow(0)).getByRole("button", { name: /^cancel/i }));
+    expect(screen.queryByRole("button", { name: /^save/i })).toBeNull();
+    expect(screen.queryByDisplayValue("Stripe payments EU")).toBeNull();
+
+    await user.click(within(serviceRow(0)).getByRole("button", { name: /^edit/i }));
+    expect(within(serviceRow(0)).getByDisplayValue("Legacy mail relay")).toBeVisible();
+  });
+
+  it("keeps the editor when the list is empty and drops the table once it is cancelled", async () => {
+    const user = userEvent.setup();
+    const { reloadPage } = renderPage();
+    await openEdit(user, 0);
+
+    const nameField = within(serviceRow(0)).getByDisplayValue("Stripe payments");
+    await user.clear(nameField);
+    await user.type(nameField, "Stripe payments EU");
+
+    pageApi.services = [];
+    reloadPage();
+
+    expect(within(serviceRow(0)).getByDisplayValue("Stripe payments EU")).toBeVisible();
+    expect(within(serviceRow(0)).getByRole("button", { name: /^save/i })).toBeVisible();
+
+    await user.click(within(serviceRow(0)).getByRole("button", { name: /^cancel/i }));
+    expect(screen.queryByRole("button", { name: /^save/i })).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+  });
+});
+
+describe("a refused save", () => {
+  it("puts focus back on the field that had it and Escape then cancels the row", async () => {
+    let refuse: (reason: unknown) => void = () => {};
+    pageApi.update.mutateAsync.mockImplementationOnce(
+      () =>
+        new Promise<void>((_, reject) => {
+          refuse = reject;
+        }),
+    );
+    const user = userEvent.setup();
+    renderPage();
+    await openEdit(user, 0);
+
+    const nameField = within(serviceRow(0)).getByDisplayValue("Stripe payments");
+    await user.clear(nameField);
+    await user.type(nameField, "Stripe payments EU");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(pageApi.update.mutateAsync).toHaveBeenCalledTimes(1));
+
+    // The fields are disabled while saving, so the browser drops the focus to the page.
+    (document.activeElement as HTMLElement | null)?.blur();
+    await act(async () => {
+      refuse(new Error("Disk full"));
+    });
+
+    expect(await screen.findByText("Disk full")).toBeVisible();
+    await waitFor(() =>
+      expect(within(serviceRow(0)).getByLabelText("Name of Stripe payments")).toHaveFocus(),
+    );
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("button", { name: /^save/i })).toBeNull());
+    expect(pageApi.update.mutateAsync).toHaveBeenCalledTimes(1);
+  });
+
+  it("puts focus on the first field when the Save button was focused before it was disabled", async () => {
+    pageApi.update.mutateAsync.mockRejectedValueOnce(new Error("Disk full"));
+    const user = userEvent.setup();
+    renderPage();
+    await openEdit(user, 0);
+
+    await user.click(within(serviceRow(0)).getByRole("button", { name: /^save/i }));
+
+    expect(await screen.findByText("Disk full")).toBeVisible();
+    await waitFor(() =>
+      expect(within(serviceRow(0)).getByLabelText("Name of Stripe payments")).toHaveFocus(),
+    );
+  });
+});
+
+describe("Enter while an input method is composing", () => {
+  it("neither saves nor cancels the row", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await openEdit(user, 0);
+
+    const row = serviceRow(0);
+    const nameField = within(row).getByDisplayValue("Stripe payments");
+    await user.clear(nameField);
+    await user.type(nameField, "Stripe payments EU");
+
+    fireEvent.keyDown(row, { key: "Enter", isComposing: true });
+    fireEvent.keyDown(row, { key: "Escape", isComposing: true });
+
+    expect(pageApi.update.mutateAsync).not.toHaveBeenCalled();
+    expect(within(serviceRow(0)).getByDisplayValue("Stripe payments EU")).toBeVisible();
+    expect(within(serviceRow(0)).getByRole("button", { name: /^save/i })).toBeVisible();
+  });
+});
+
+describe("the Used by column", () => {
+  it("keeps the header and the app count on one line", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const header = screen.getByRole("columnheader", { name: "Used by" });
+    expect(header.className, "the Used by header can wrap").toMatch(/\bwhitespace-nowrap\b/);
+    expect(
+      within(serviceRow(0)).getByText("2 app(s)").className,
+      "the app count can wrap",
+    ).toMatch(/\bwhitespace-nowrap\b/);
+
+    await openEdit(user, 0);
+    expect(
+      within(serviceRow(0)).getByText("2 app(s)").className,
+      "the app count in the row's editor can wrap",
+    ).toMatch(/\bwhitespace-nowrap\b/);
   });
 });

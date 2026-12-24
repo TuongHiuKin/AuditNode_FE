@@ -1,3 +1,4 @@
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
 import { act, renderHook } from "@testing-library/react";
 import { describe, it, expect, vi } from "vitest";
 import { ROW_SWITCH_NOTICE, useRowEdit } from "@/shared/hooks/useRowEdit";
@@ -103,5 +104,28 @@ describe("useRowEdit", () => {
 
     expect(result.current.editor).toBeNull();
     expect(result.current.dirty).toBe(false);
+  });
+
+  it("ignores Enter and Escape while an input method is composing", () => {
+    const commit = vi.fn();
+    const { result } = renderHook(useEditor);
+    act(() => result.current.open(alpha, { commit }));
+    act(() => result.current.change({ name: "Alpha EU" }));
+
+    for (const key of ["Enter", "Escape"]) {
+      const preventDefault = vi.fn();
+      const composing = {
+        key,
+        nativeEvent: { isComposing: true },
+        target: document.body,
+        preventDefault,
+      } as unknown as ReactKeyboardEvent<HTMLElement>;
+      act(() => result.current.onKeyDown(composing));
+      expect(preventDefault, `${key} was handled while the input method was composing`).not.toHaveBeenCalled();
+    }
+
+    expect(commit, "a composing key press saved the row").not.toHaveBeenCalled();
+    expect(result.current.editor?.row.id).toBe("alpha");
+    expect(result.current.editor?.draft.name).toBe("Alpha EU");
   });
 });

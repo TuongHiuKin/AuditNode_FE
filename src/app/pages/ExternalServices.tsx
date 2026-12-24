@@ -198,7 +198,7 @@ function ServiceRowEditor({ service, draft, saving, message, onChange, onCancel,
           ))}
         </select>
       </td>
-      <td className="py-2 text-muted-foreground">{service.dependentApplicationCount} app(s)</td>
+      <td className="py-2 whitespace-nowrap text-muted-foreground">{service.dependentApplicationCount} app(s)</td>
       <td className="py-2">
         <div className="flex flex-col items-end gap-1">
           {message && <p role="alert" className="text-right text-xs text-destructive">{message}</p>}
@@ -418,7 +418,7 @@ export function ExternalServices() {
         </p>
       )}
 
-      {services.length > 0 && (
+      {(services.length > 0 || editor !== null) && (
         <div className="w-full min-w-0 overflow-x-auto">
           <table className="w-full min-w-[640px] border-collapse text-sm">
             <thead>
@@ -428,16 +428,30 @@ export function ExternalServices() {
                 <th className="py-2">Endpoint</th>
                 <th className="py-2">Provider</th>
                 <th className="py-2">Environment</th>
-                <th className="py-2">Used by</th>
+                <th className="py-2 whitespace-nowrap">Used by</th>
                 <th className="py-2" aria-label="Actions" />
               </tr>
             </thead>
             <tbody>
+              {/* An open row stays on screen even when the loaded list no longer holds it. */}
+              {editor && !services.some((service) => service.id === editor.row.id) && (
+                <ServiceRowEditor
+                  key={editor.row.id}
+                  service={editor.row}
+                  draft={editor.draft}
+                  saving={editor.saving}
+                  message={message}
+                  onChange={change}
+                  onCancel={cancel}
+                  onSave={() => void save()}
+                  onKeyDown={onKeyDown}
+                />
+              )}
               {services.map((service) =>
                 editor?.row.id === service.id ? (
                   <ServiceRowEditor
                     key={service.id}
-                    service={service}
+                    service={editor.row}
                     draft={editor.draft}
                     saving={editor.saving}
                     message={message}
@@ -456,7 +470,7 @@ export function ExternalServices() {
                     </td>
                     <td className="py-2">{service.provider ?? "—"}</td>
                     <td className="py-2">{service.environment}</td>
-                    <td className="py-2">{service.dependentApplicationCount} app(s)</td>
+                    <td className="py-2 whitespace-nowrap">{service.dependentApplicationCount} app(s)</td>
                     <td className="py-2">
                       <div className="flex justify-end gap-2">
                         <button

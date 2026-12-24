@@ -5,6 +5,10 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "re
  * the row it opened with, a save in flight, Enter to save, Escape to cancel, and focus moving
  * into the row when it opens and back to its Edit button when it closes.
  *
+ * A refused save keeps the row open and puts the focus back on the field it was in before the
+ * save disabled the row (the first field when a button had it); Enter and Escape are ignored
+ * while an input method is composing.
+ *
  * The DOM ids are supplied by the caller: the row's first field is focused on open and the
  * row's Edit button gets focus back on close, so a page names both in the table it renders.
  */
@@ -55,6 +59,7 @@ export function useRowEdit<R extends { id: string }, D extends Record<string, st
   const submitRef = useRef<RowSubmit<R, D> | null>(null);
   const savingRef = useRef(false);
   const openIdRef = useRef<string | null>(null);
+  const refocusRef = useRef<string | null>(null);
 
   // The ref is the current editor for the handlers, so two events in the same tick (Enter and
   // the Save click it triggers) read the same state instead of a stale render's closure.
@@ -72,6 +77,14 @@ export function useRowEdit<R extends { id: string }, D extends Record<string, st
     else if (previous) focusById(editButtonId(previous));
   }, [editor, firstFieldId, editButtonId]);
 
+  // A refused save puts the focus back on the field it was in before the save disabled the row.
+  useEffect(() => {
+    const target = refocusRef.current;
+    if (!target || !editor || editor.saving) return;
+    refocusRef.current = null;
+    focusById(target);
+  }, [editor]);
+
   /**
    * Opens a row. While the open row has unsaved changes the editor stays where it is and says
    * so; an untouched open row gives way to the row clicked.
@@ -85,6 +98,7 @@ export function useRowEdit<R extends { id: string }, D extends Record<string, st
         return;
       }
       submitRef.current = submit;
+      refocusRef.current = null;
       setMessage(null);
       apply({ row, draft: toDraft(row), saving: false });
     },
@@ -103,6 +117,7 @@ export function useRowEdit<R extends { id: string }, D extends Record<string, st
 
   const cancel = useCallback(() => {
     if (!editorRef.current || savingRef.current) return;
+    refocusRef.current = null;
     setMessage(null);
     apply(null);
   }, [apply]);
@@ -111,6 +126,11 @@ export function useRowEdit<R extends { id: string }, D extends Record<string, st
     const current = editorRef.current;
     const submit = submitRef.current;
     if (!current || !submit || savingRef.current) return;
+    // The row's fields and buttons are disabled while the save runs, so the browser drops the
+    // focus to the page; remember where it was so a refused save can hand it back.
+    const focused = document.activeElement as HTMLElement | null;
+    const focusedField = focused && focused.tagName !== "BUTTON" ? focused.id : "";
+    const restoreId = focusedField || firstFieldId(current.row.id);
     savingRef.current = true;
     setMessage(null);
     apply({ ...current, saving: true });
@@ -121,14 +141,19 @@ export function useRowEdit<R extends { id: string }, D extends Record<string, st
     } catch (error) {
       savingRef.current = false;
       const pending = editorRef.current;
-      if (pending) apply({ ...pending, saving: false });
+      if (pending) {
+        refocusRef.current = restoreId;
+        apply({ ...pending, saving: false });
+      }
       setMessage(submit.describeError ? submit.describeError(error) : DEFAULT_FAILURE);
     }
-  }, [apply]);
+  }, [apply, firstFieldId]);
 
   /** Enter saves and Escape cancels; a button runs its own click and a select picks on Enter. */
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
+      // An input method uses Enter to accept a word; that key press is not a save or a cancel.
+      if (event.nativeEvent?.isComposing) return;
       if (event.key === "Escape") {
         event.preventDefault();
         cancel();
