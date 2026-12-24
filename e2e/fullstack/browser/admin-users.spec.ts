@@ -16,9 +16,9 @@ test.describe.serial('System administration critical journey', () => {
     await page.getByRole('link', { name: 'Users', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'User management' })).toBeVisible();
 
-    await page.getByLabel('New username').fill(username);
-    await page.getByLabel('New email').fill(`${username}@example.test`);
-    await page.getByLabel('Temporary password').fill(`T3st-${suffix}!`);
+    await page.getByLabel('Username', { exact: true }).fill(username);
+    await page.getByLabel('Email', { exact: true }).fill(`${username}@example.test`);
+    await page.getByLabel('Password', { exact: true }).fill(`T3st-${suffix}!`);
     const createdResponse = page.waitForResponse(response => response.request().method() === 'POST'
       && new URL(response.url()).pathname === '/api/v1/admin/users');
     await page.getByRole('button', { name: 'Create user' }).click();
@@ -28,25 +28,25 @@ test.describe.serial('System administration critical journey', () => {
     await expect(row).toBeVisible();
     await expect(row).toContainText('Active');
 
-    await page.getByLabel('New username').fill(username);
-    await page.getByLabel('New email').fill(`${username}@example.test`);
-    await page.getByLabel('Temporary password').fill(`T3st-${suffix}!`);
+    await page.getByLabel('Username', { exact: true }).fill(username);
+    await page.getByLabel('Email', { exact: true }).fill(`${username}@example.test`);
+    await page.getByLabel('Password', { exact: true }).fill(`T3st-${suffix}!`);
     const conflictResponse = page.waitForResponse(response => response.request().method() === 'POST'
       && new URL(response.url()).pathname === '/api/v1/admin/users');
     await page.getByRole('button', { name: 'Create user' }).click();
     expect((await conflictResponse).status()).toBe(409);
 
     page.once('dialog', dialog => dialog.accept());
-    await row.getByRole('button', { name: 'Grant SystemAdmin' }).click();
-    await expect(row.getByRole('button', { name: 'Revoke SystemAdmin' })).toBeVisible();
+    await row.getByRole('button', { name: 'Make admin', exact: true }).click();
+    await expect(row.getByRole('button', { name: 'Remove admin', exact: true })).toBeVisible();
 
-    await row.getByRole('button', { name: 'Lock' }).click();
+    await row.getByRole('button', { name: 'Lock', exact: true }).click();
     await expect(row).toContainText('Locked');
-    await row.getByRole('button', { name: 'Activate' }).click();
+    await row.getByRole('button', { name: 'Unlock', exact: true }).click();
     await expect(row).toContainText('Active');
 
     page.once('dialog', dialog => dialog.accept());
-    await row.getByRole('button', { name: 'Revoke SystemAdmin' }).click();
-    await expect(row.getByRole('button', { name: 'Grant SystemAdmin' })).toBeVisible();
+    await row.getByRole('button', { name: 'Remove admin', exact: true }).click();
+    await expect(row.getByRole('button', { name: 'Make admin', exact: true })).toBeVisible();
   });
 });
