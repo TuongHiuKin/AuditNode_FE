@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Server, ChevronDown, ChevronRight, Plus, Filter, X, Check } from "lucide-react";
 import { ActionButtons } from "@/features/inventory/components/ActionButtons";
 import UniversalSearch from "@/shared/ui/UniversalSearch";
@@ -15,6 +16,7 @@ import { ROW_SWITCH_NOTICE, useRowEdit, type RowEditor, type RowSubmit } from "@
 import { ApplicationService } from "@/services/applicationService";
 import {
   ACTIONS_COLUMN,
+  APP_GONE_NOTICE,
   CELL_FIELD,
   ROW_ACTION_BUTTON,
   describeRowSaveError,
@@ -92,7 +94,7 @@ export function AppTable({
   const queryClient = useQueryClient();
   const catalogApps = useCatalogPages("applications");
   const apps = catalogApps.items.map((app) => ({ ...app, description: app.techStack })) as AppRow[];
-  const { isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = catalogApps;
+  const { isLoading, isFetching, isError: isLoadError, hasNextPage, fetchNextPage, isFetchingNextPage } = catalogApps;
 
   const firstFieldId = useCallback((id: string) => `row-${id}-appName`, []);
   const editButtonId = useCallback((id: string) => `edit-${id}`, []);
@@ -114,7 +116,13 @@ export function AppTable({
         techStack: app.techStack ?? "",
         labels: null,
       });
-      void queryClient.invalidateQueries({ queryKey: ["catalog"] });
+      // The row stays in its saving state until the new list is there; a list that failed to
+      // reload after a save that worked is not a refused save.
+      try {
+        await queryClient.invalidateQueries({ queryKey: ["catalog"] });
+      } catch {
+        // The save went through; the row closes.
+      }
     },
     [queryClient],
   );
@@ -213,6 +221,19 @@ export function AppTable({
   const rowMessage = message ?? notice;
   const openRowId = editor?.row.id ?? null;
   const openRowListed = openRowId !== null && filteredApps.some((app) => app.id === openRowId);
+  /** The record is still among the loaded pages, whether or not a filter of the page shows it. */
+  const openRowLoaded = openRowId !== null && apps.some((app: AppRow) => app.id === openRowId);
+  /** A finished reload of the list that did not fail; only then does a missing record close the row. */
+  const listSettled = !isLoading && !isFetching && !isLoadError;
+
+  // A finished reload that no longer returns the open record closes its row; a filter of the page
+  // and a reload still running or failed keep it open. A changed row says it was not saved.
+  useEffect(() => {
+    if (!editor || editor.saving) return;
+    if (!listSettled || openRowLoaded) return;
+    if (dirty) toast.error(APP_GONE_NOTICE);
+    cancel();
+  }, [editor, listSettled, openRowLoaded, dirty, cancel]);
 
   const editorProps = (open: RowEditor<AppRow, AppDraft>) => ({
     app: open.latest,
@@ -342,8 +363,9 @@ export function AppTable({
                 </tr>
               ) : (
                 <>
-                  {/* An open row stays on screen even when the list or a filter no longer holds it. */}
-                  {editor && !openRowListed && (
+                  {/* An open row stays on screen while a filter hides it, and until a finished
+                      reload says the record is gone. */}
+                  {editor && !openRowListed && (openRowLoaded || !listSettled) && (
                     <AppRowEditor key={editor.row.id} {...editorProps(editor)} />
                   )}
                   {filteredApps.map((app: AppRow) =>

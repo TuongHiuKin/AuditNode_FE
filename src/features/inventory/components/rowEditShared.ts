@@ -12,6 +12,10 @@ export const ROW_ACTION_BUTTON =
 /** Wide enough for Save, Cancel and More details, so opening a row moves no other column. */
 export const ACTIONS_COLUMN = "w-[9.25rem] min-w-[9.25rem]";
 
+/** Said when a finished reload no longer returns the row that is open with unsaved changes. */
+export const SERVER_GONE_NOTICE = "This server is no longer available. Your changes were not saved.";
+export const APP_GONE_NOTICE = "This application is no longer available. Your changes were not saved.";
+
 /** The values offered for a choice, plus the row's stored value when it is not one of them. */
 export function optionsWith(suggested: readonly string[], stored: string): string[] {
   return stored && !suggested.includes(stored) ? [...suggested, stored] : [...suggested];
