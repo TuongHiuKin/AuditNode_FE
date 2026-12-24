@@ -274,5 +274,70 @@ describe("useTopologyLogic - empty map, fold memory and view fit", () => {
 
     expect(problems).toEqual([]);
     expect(elapsed).toBeLessThan(2000);
+
+    const columnXs = [...new Set(boxes.map((box) => box.x))];
+    expect(columnXs.length).toBeGreaterThan(3);
+  });
+
+  it("keeps the three-column grid for five servers", async () => {
+    const servers = Array.from({ length: 5 }, (_, index) => serverWithApps(`s-five-${index}`, 1));
+    vi.mocked(apiClient.get).mockResolvedValue({ data: { servers, connections: [] } });
+
+    const { result } = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(result.current.nodes.length).toBe(5));
+
+    const columnXs = [...new Set(result.current.nodes.map((node) => node.position.x))].sort(
+      (left, right) => left - right,
+    );
+    expect(columnXs).toEqual([0, 460, 920]);
+  });
+
+  it("says nothing and reports loading when a revisit reloads the cached map", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: { servers: [], connections: [] } });
+    const firstVisit = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(firstVisit.result.current.emptyState).toBe("no-servers"));
+    firstVisit.unmount();
+
+    vi.mocked(apiClient.get).mockImplementation(() => new Promise(() => {}));
+    const secondVisit = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(secondVisit.result.current.isLoading).toBe(true));
+    await settle();
+    expect(secondVisit.result.current.emptyState).toBeNull();
+    expect(secondVisit.result.current.nodes).toEqual([]);
+  });
+
+  it("says nothing when the reload of the cached map fails", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(apiClient.get).mockResolvedValue({ data: { servers: [], connections: [] } });
+    const firstVisit = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(firstVisit.result.current.emptyState).toBe("no-servers"));
+    firstVisit.unmount();
+
+    vi.mocked(apiClient.get).mockRejectedValue(new Error("topology map unavailable"));
+    const secondVisit = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(vi.mocked(apiClient.get).mock.calls.length).toBe(2));
+    await settle(50);
+    expect(secondVisit.result.current.emptyState).toBeNull();
+    errorSpy.mockRestore();
+  });
+
+  it("names no servers recorded when the revisit's empty answer arrives", async () => {
+    vi.mocked(apiClient.get).mockResolvedValue({ data: { servers: [], connections: [] } });
+    const firstVisit = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(firstVisit.result.current.emptyState).toBe("no-servers"));
+    firstVisit.unmount();
+
+    let resolveSecond!: (value: { data: any }) => void;
+    vi.mocked(apiClient.get).mockImplementation(
+      () => new Promise<{ data: any }>((resolve) => { resolveSecond = resolve; }),
+    );
+    const secondVisit = renderHook(() => useTopologyLogic(), { wrapper });
+    await waitFor(() => expect(secondVisit.result.current.isLoading).toBe(true));
+    expect(secondVisit.result.current.emptyState).toBeNull();
+
+    await act(async () => {
+      resolveSecond({ data: { servers: [], connections: [] } });
+    });
+    await waitFor(() => expect(secondVisit.result.current.emptyState).toBe("no-servers"));
   });
 });

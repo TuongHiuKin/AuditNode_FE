@@ -28,6 +28,8 @@ export function useTopologyLogic() {
   const [selectedDatacenter, setSelectedDatacenter] = useState("All");
   const [appSearchQuery, setAppSearchQuery] = useState("");
   const [selectedLabels, setSelectedLabels] = useState<string[]>([]);
+  // Why the map of this visit has no server to draw, set when that visit's answer reaches the canvas.
+  const [emptyState, setEmptyState] = useState<TopologyEmptyReason | null>(null);
 
   const reactFlowInstance = useReactFlow();
   const activeScopeRef = useRef(`${view}:${filters.ownerUserId ?? "all"}`);
@@ -46,6 +48,7 @@ export function useTopologyLogic() {
     setSelectedItem({ type: null, id: null });
     setRightPanelData(null);
     setAppSearchQuery("");
+    setEmptyState(null);
     foldChoicesRef.current.clear();
     fittedKeyRef.current = null;
     pendingFitKeyRef.current = null;
@@ -195,7 +198,9 @@ export function useTopologyLogic() {
     const externals = currentNodes.filter(n => n.type === "topologyExternalServiceNode");
 
     const GRID_GAP = 60;
-    const COLUMNS = 3;
+    // Three columns while the map is short; a larger inventory gets a wider grid so the whole
+    // picture keeps roughly the shape of the canvas instead of one tall column.
+    const COLUMNS = Math.max(3, Math.ceil(Math.sqrt(servers.length * 1.6)));
     let currentRowHeight = 0;
     let currentX = 0;
     let currentY = 0;
@@ -266,13 +271,15 @@ export function useTopologyLogic() {
   }, [nodes, performLayout, setNodes]);
 
   // ── Fetch graph data ──────────────────────────────────────────────────────
-  const { isLoading: isGraphLoading, refetch, isSuccess } = useQuery({
+  const { isLoading: isGraphLoading, isFetching, refetch } = useQuery({
     queryKey: ["catalog-graph", "topology-inventory-map", view, filters.ownerUserId ?? "all", selectedEnv, selectedDatacenter, selectedLabels],
     staleTime: 0, // Ensure data is considered stale immediately for fresh fetches
     enabled: view === "mine" || sharedEnabled,
     queryFn: async ({ queryKey, signal }) => {
       const [, , requestView, ownerUserId, environment, datacenterId, labels] = queryKey as [string, string, string, string, string, string, string[]];
       try {
+        // A cached answer may still be shown while this load runs; claim nothing until it lands.
+        setEmptyState(null);
         const response = await apiClient.get<DependencyMapResponse>(
           "/api/v1/topology/map",
           {
@@ -363,11 +370,19 @@ export function useTopologyLogic() {
         if (signal.aborted || activeScopeRef.current !== `${requestView}:${ownerUserId}`) {
           return { nodes: layoutedNodes, edges: mappedEdges };
         }
+        const holdsNoServer = !mappedNodes.some((node) => node.type === "topologyServerNode");
+        const filtersNarrowTheMap =
+          environment !== "All" || datacenterId !== "All" || labels.length > 0;
+        setEmptyState(
+          holdsNoServer ? (filtersNarrowTheMap ? "no-matches" : "no-servers") : null,
+        );
         pendingFitKeyRef.current = `${requestView}|${ownerUserId}|${environment}|${datacenterId}|${labels.join(",")}`;
         setNodes(layoutedNodes);
         setEdges(mappedEdges);
         return { nodes: layoutedNodes, edges: mappedEdges };
       } catch (err) {
+        // A failed load says nothing about the catalog; it must not leave an old claim behind.
+        setEmptyState(null);
         console.error("Failed to fetch topology inventory", err);
         throw err;
       }
@@ -388,14 +403,6 @@ export function useTopologyLogic() {
     }, 0);
     return () => window.clearTimeout(timer);
   }, [nodes, reactFlowInstance]);
-
-  // Why the map has no server to show, once a load has finished. Nothing is said while the first
-  // load runs, after an error, or while a box is simply hidden from view for another reason.
-  const filtersNarrowTheMap =
-    selectedEnv !== "All" || selectedDatacenter !== "All" || selectedLabels.length > 0;
-  const hasServerNodes = nodes.some((node) => node.type === "topologyServerNode");
-  const emptyState: TopologyEmptyReason | null =
-    isSuccess && !hasServerNodes ? (filtersNarrowTheMap ? "no-matches" : "no-servers") : null;
 
   const onNodeDoubleClick = useCallback((event: React.MouseEvent, node: Node) => {
     if (node.type === "topologyServerNode") {
@@ -419,7 +426,7 @@ export function useTopologyLogic() {
     onSelectionChange,
     onNodeDoubleClick,
     refetch,
-    isLoading: isGraphLoading && nodes.length === 0,
+    isLoading: nodes.length === 0 && (isGraphLoading || isFetching),
     emptyState,
     selectedItem,
     setSelectedItem,
