@@ -6,15 +6,24 @@ interface ActionButtonsProps {
   onEditClick?: () => void;
   onDeleteClick?: () => void;
   capabilities?: Pick<CatalogCapabilities, "canEditProperties" | "canDelete">;
+  /** The id of the Edit button, so the row editor can hand the focus back to it when it closes. */
+  editButtonId?: string;
 }
 
-export function ActionButtons({ onDepClick, onEditClick, onDeleteClick, capabilities }: ActionButtonsProps) {
+/**
+ * The three actions of an inventory row. Each button carries a fixed accessible name, so the
+ * icons can be told apart by name; a right the caller lacks is told by the title and the
+ * disabled state.
+ */
+export function ActionButtons({ onDepClick, onEditClick, onDeleteClick, capabilities, editButtonId }: ActionButtonsProps) {
   const canEditInventory = capabilities?.canEditProperties === true;
   const canDelete = capabilities?.canDelete === true;
 
   return (
-    <div className="flex items-center justify-end gap-1">
+    <div className="flex items-center justify-center gap-1">
       <button
+        id={editButtonId}
+        aria-label="Edit"
         onClick={(e) => {
           e.stopPropagation();
           if (canEditInventory) onEditClick?.();
@@ -30,6 +39,7 @@ export function ActionButtons({ onDepClick, onEditClick, onDeleteClick, capabili
         <Edit2 size={16} />
       </button>
       <button
+        aria-label="View dependency"
         onClick={(e) => {
           e.stopPropagation();
           onDepClick?.();
@@ -40,6 +50,7 @@ export function ActionButtons({ onDepClick, onEditClick, onDeleteClick, capabili
         <Network size={16} />
       </button>
       <button
+        aria-label="Delete"
         onClick={(e) => {
           e.stopPropagation();
           if (canDelete) onDeleteClick?.();

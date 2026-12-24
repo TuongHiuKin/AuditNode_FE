@@ -115,8 +115,10 @@ test.describe.serial('Browser revocation boundaries', () => {
       await page.getByRole('button', { name: 'Shared with me' }).click();
       const row = page.locator('tbody tr').filter({ hasText: server.hostname });
       await expect(row).toBeVisible({ timeout: 15_000 });
-      await row.getByTitle('Edit').click();
-      await page.getByLabel('Status').selectOption(changedStatus);
+      await row.getByRole('button', { name: 'Edit' }).click();
+      // The row turns into fields; the drawer that holds every field opens from More details.
+      await page.getByRole('button', { name: 'More details', exact: true }).click();
+      await page.locator('#edit-form').getByLabel('Status').selectOption(changedStatus);
       const updateResponse = page.waitForResponse(response => response.request().method() === 'PUT'
         && new URL(response.url()).pathname === `/api/v1/servers/${server.id}`);
       await page.locator('#edit-form').evaluate((form: HTMLFormElement) => form.requestSubmit());

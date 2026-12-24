@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect, useCallback, useRef } from "react";
 import { NavLink, Outlet, useOutletContext, useLocation } from "react-router";
 import { Server, Grid, Download, ChevronDown, FileText, Upload, X, ArrowRight, Plus } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -35,6 +35,8 @@ type InventoryOutletContext = {
   toggleColumn: (key: string) => void;
   toolbarEl: HTMLDivElement | null;
   onOpenCreateDc: () => void;
+  /** The open table tells the tab bar when a tab click would drop a changed row. */
+  registerRowEditGuard: (guard: (() => boolean) | null) => void;
 };
 
 export function useInventoryContext() {
@@ -93,6 +95,11 @@ export function InventoryLayout() {
   
   // Row Selection State
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  // The open table's guard: returns true while a changed row would be lost by leaving the tab.
+  const rowEditGuard = useRef<(() => boolean) | null>(null);
+  const registerRowEditGuard = useCallback((guard: (() => boolean) | null) => {
+    rowEditGuard.current = guard;
+  }, []);
 
   // Determine current type based on path
   const currentTab = inventoryTabs.find(tab => location.pathname === tab.path) || inventoryTabs[0];
@@ -224,6 +231,9 @@ export function InventoryLayout() {
             <NavLink
               key={tab.path}
               to={tab.path}
+              onClick={(event) => {
+                if (rowEditGuard.current?.()) event.preventDefault();
+              }}
               className={({ isActive }) =>
                 `flex items-center gap-2 text-sm transition-all duration-200 px-4 py-1.5 rounded-lg font-medium ${
                   isActive
@@ -363,7 +373,8 @@ export function InventoryLayout() {
             selectedColumns,
             toggleColumn,
             toolbarEl,
-            onOpenCreateDc: () => setIsCreateDcOpen(true)
+            onOpenCreateDc: () => setIsCreateDcOpen(true),
+            registerRowEditGuard,
           }} />
         </div>
       </div>
