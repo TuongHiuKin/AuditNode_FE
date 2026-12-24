@@ -27,14 +27,20 @@ test.describe("External services", () => {
     await page.goto("/external-services");
     await expect(page.getByRole("heading", { name: "External services" })).toBeVisible();
 
-    await page.getByLabel("Name").fill(name);
-    await page.getByLabel("Type").selectOption("SaaS");
-    await page.getByLabel("Environment").selectOption("Staging");
-    await page.getByLabel("Provider").fill("Stripe, Inc.");
-    await page.getByLabel("Endpoint").fill("https://api.stripe.com");
-    await page.getByLabel("Protocol").fill("HTTPS");
-    await page.getByLabel("Port").fill("443");
-    await page.getByRole("button", { name: /record service/i }).click();
+    // The create form lives in a dialog opened from the bar above the table.
+    await page.getByRole("button", { name: "Record service", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Record external service" });
+    await expect(dialog).toBeVisible();
+
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByLabel("Type").selectOption("SaaS");
+    await dialog.getByLabel("Environment").selectOption("Staging");
+    await dialog.getByLabel("Provider").fill("Stripe, Inc.");
+    await dialog.getByLabel("Endpoint").fill("https://api.stripe.com");
+    await dialog.getByLabel("Protocol").fill("HTTPS");
+    await dialog.getByLabel("Port").fill("443");
+    await dialog.getByRole("button", { name: "Record service", exact: true }).click();
+    await expect(dialog).toHaveCount(0);
 
     // Rendered from the server response, not optimistic state. Scope the endpoint
     // assertion to this row: other owners' rows and older fixtures share the URL.
@@ -62,9 +68,11 @@ test.describe("External services", () => {
     await loginAs(page, "owner");
     await page.goto("/external-services");
 
-    await page.getByLabel("Name").fill(name);
-    await page.getByLabel("Environment").selectOption("Staging");
-    await page.getByRole("button", { name: /record service/i }).click();
+    await page.getByRole("button", { name: "Record service", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Record external service" });
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByLabel("Environment").selectOption("Staging");
+    await dialog.getByRole("button", { name: "Record service", exact: true }).click();
 
     await expect(page.getByText(/already recorded a service with this name/i)).toBeVisible({ timeout: 15_000 });
 
