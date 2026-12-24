@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { createPortal } from "react-dom";
 import axios from "axios";
-import { Cloud, Plus, Search, Trash2 } from "lucide-react";
+import { Cloud, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useHeader } from "@/app/hooks/useHeader";
 import {
@@ -29,6 +30,8 @@ const EMPTY_DRAFT: ServiceDraft = {
 };
 
 const CELL_FIELD = "w-full min-w-0 rounded border border-border bg-background px-2 py-1";
+const DIALOG_FIELD =
+  "w-full rounded-lg border border-border bg-background p-2.5 text-sm text-foreground outline-none transition-all focus:border-primary focus:ring-1 focus:ring-primary";
 
 /** The values offered for a choice, plus the row's stored value when it is not one of them. */
 function optionsWith(suggested: readonly string[], stored: string): string[] {
@@ -90,10 +93,188 @@ function describeSaveError(error: unknown): string {
 
 function FieldLabel({ htmlFor, name, required }: { htmlFor: string; name: string; required?: boolean }) {
   return (
-    <label htmlFor={htmlFor} className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+    <label htmlFor={htmlFor} className="text-sm font-medium text-muted-foreground">
       {name}
       {required && <span aria-hidden="true" className="text-destructive"> *</span>}
     </label>
+  );
+}
+
+interface RecordServiceDialogProps {
+  draft: ServiceDraft;
+  error: string | null;
+  submitting: boolean;
+  nameRef: RefObject<HTMLInputElement | null>;
+  onChange: (patch: Partial<ServiceDraft>) => void;
+  onClose: () => void;
+  onSubmit: (event: FormEvent) => void;
+}
+
+/**
+ * The record-service form in a dialog: the box, colours, spacing and footer follow the Register
+ * dialog. It stays on screen while the request runs, and Escape closes it wherever the focus is.
+ */
+function RecordServiceDialog({
+  draft,
+  error,
+  submitting,
+  nameRef,
+  onChange,
+  onClose,
+  onSubmit,
+}: RecordServiceDialogProps) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="record-service-title"
+        className="flex max-h-full w-full max-w-[32rem] flex-col rounded-xl border border-border bg-surface shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex shrink-0 items-center justify-between border-b border-border p-5">
+          <h2 id="record-service-title" className="font-display text-xl font-bold text-foreground">
+            Record external service
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={submitting}
+            aria-label="Close"
+            className="text-muted-foreground transition-colors hover:text-foreground focus:outline-none disabled:opacity-50"
+          >
+            <X size={24} />
+          </button>
+        </div>
+        <form className="flex min-h-0 flex-1 flex-col" onSubmit={onSubmit}>
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-5">
+            {error && (
+              <p role="alert" className="rounded-lg border border-danger/20 bg-danger/10 p-4 text-sm text-danger">
+                {error}
+              </p>
+            )}
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor="new-service-name" name="Name" required />
+              <input
+                ref={nameRef}
+                id="new-service-name"
+                autoComplete="off"
+                disabled={submitting}
+                placeholder="Stripe payments"
+                value={draft.name}
+                onChange={(event) => onChange({ name: event.target.value })}
+                className={DIALOG_FIELD}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor="new-service-kind" name="Type" required />
+              <select
+                id="new-service-kind"
+                disabled={submitting}
+                value={draft.kind}
+                onChange={(event) => onChange({ kind: event.target.value })}
+                className={DIALOG_FIELD}
+              >
+                {EXTERNAL_SERVICE_KINDS.map((kind) => (
+                  <option key={kind} value={kind}>{kindText(kind)}</option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor="new-service-environment" name="Environment" required />
+              <select
+                id="new-service-environment"
+                disabled={submitting}
+                value={draft.environment}
+                onChange={(event) => onChange({ environment: event.target.value })}
+                className={DIALOG_FIELD}
+              >
+                {EXTERNAL_SERVICE_ENVIRONMENTS.map((environment) => (
+                  <option key={environment} value={environment}>{environment}</option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor="new-service-provider" name="Provider" />
+              <input
+                id="new-service-provider"
+                autoComplete="off"
+                disabled={submitting}
+                placeholder="Stripe, Inc."
+                value={draft.provider}
+                onChange={(event) => onChange({ provider: event.target.value })}
+                className={DIALOG_FIELD}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor="new-service-endpoint" name="Endpoint" />
+              <input
+                id="new-service-endpoint"
+                autoComplete="off"
+                disabled={submitting}
+                placeholder="https://api.example.com"
+                value={draft.endpoint}
+                onChange={(event) => onChange({ endpoint: event.target.value })}
+                className={DIALOG_FIELD}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor="new-service-protocol" name="Protocol" />
+              <input
+                id="new-service-protocol"
+                autoComplete="off"
+                disabled={submitting}
+                placeholder="HTTPS"
+                value={draft.protocol}
+                onChange={(event) => onChange({ protocol: event.target.value })}
+                className={DIALOG_FIELD}
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <FieldLabel htmlFor="new-service-port" name="Port" />
+              <input
+                id="new-service-port"
+                type="number"
+                inputMode="numeric"
+                disabled={submitting}
+                placeholder="443"
+                value={draft.port}
+                onChange={(event) => onChange({ port: event.target.value })}
+                className={DIALOG_FIELD}
+              />
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center justify-end gap-4 border-t border-border p-5">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={submitting}
+              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-48 whitespace-nowrap rounded-lg bg-primary px-5 py-2 text-sm font-medium text-primary-foreground shadow-lg shadow-primary/20 transition-colors hover:bg-primary/90 active:scale-95 disabled:opacity-50"
+            >
+              Record service
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -235,6 +416,12 @@ export function ExternalServices() {
   const { setHeader } = useHeader();
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState<ServiceDraft>(EMPTY_DRAFT);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const recordButtonRef = useRef<HTMLButtonElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const hadDialogOpen = useRef(false);
   const { services, status, create, update, remove } = useExternalServices(search);
 
   const firstFieldId = useCallback((id: string) => `row-${id}-name`, []);
@@ -254,6 +441,13 @@ export function ExternalServices() {
     );
   }, [setHeader]);
 
+  // The focus moves to Name when the dialog opens and back to its button when it closes.
+  useEffect(() => {
+    if (dialogOpen) nameInputRef.current?.focus();
+    else if (hadDialogOpen.current) recordButtonRef.current?.focus();
+    hadDialogOpen.current = dialogOpen;
+  }, [dialogOpen]);
+
   const submitRow = useCallback(
     async (service: ExternalService, rowDraft: ServiceDraft) => {
       const problem = describeDraftProblem(rowDraft);
@@ -268,20 +462,40 @@ export function ExternalServices() {
     open(service, { commit: submitRow, describeError: describeSaveError });
   };
 
-  const submit = async (event: React.FormEvent) => {
+  const openDialog = () => {
+    setCreateError(null);
+    setDraft(EMPTY_DRAFT);
+    setDialogOpen(true);
+  };
+
+  /** Closing empties the form; it waits while the request runs. */
+  const closeDialog = useCallback(() => {
+    if (creating) return;
+    setDialogOpen(false);
+    setDraft(EMPTY_DRAFT);
+    setCreateError(null);
+  }, [creating]);
+
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
+    if (creating) return;
     const problem = describeDraftProblem(draft);
     if (problem) {
-      toast.error(problem);
+      setCreateError(problem);
       return;
     }
 
+    setCreating(true);
+    setCreateError(null);
     try {
       await create.mutateAsync(toPayload(draft, null));
-      toast.success("External service recorded.");
+      setDialogOpen(false);
       setDraft(EMPTY_DRAFT);
+      toast.success("External service recorded.");
     } catch (error: unknown) {
-      toast.error(describeSaveError(error));
+      setCreateError(describeSaveError(error));
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -303,112 +517,44 @@ export function ExternalServices() {
     <div className="flex flex-col gap-5 bg-background p-8">
       <h1 className="sr-only">External services</h1>
 
-      <form
-        className="grid grid-cols-1 gap-3 rounded-xl border border-border bg-panel p-4 sm:grid-cols-2 lg:grid-cols-4"
-        onSubmit={submit}
-      >
-        <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor="new-service-name" name="Name" required />
+      <div className="flex w-full min-w-0 shrink-0 flex-wrap items-center justify-between gap-3">
+        <label className="relative w-full min-w-0 sm:w-[20rem] sm:shrink-0">
+          <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
+          <span className="sr-only">Search external services</span>
           <input
-            id="new-service-name"
-            required
-            placeholder="Stripe payments"
-            value={draft.name}
-            onChange={(event) => setDraft({ ...draft, name: event.target.value })}
-            className="rounded border border-border bg-background px-3 py-2"
+            aria-label="Search external services"
+            placeholder="Search name, kind or provider"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="h-9 w-full min-w-0 rounded-lg border border-border bg-surface pl-9 pr-3 text-sm"
           />
-        </div>
-        <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor="new-service-kind" name="Type" required />
-          <select
-            id="new-service-kind"
-            required
-            value={draft.kind}
-            onChange={(event) => setDraft({ ...draft, kind: event.target.value })}
-            className="rounded border border-border bg-background px-3 py-2"
-          >
-            {EXTERNAL_SERVICE_KINDS.map((kind) => (
-              <option key={kind} value={kind}>{kindText(kind)}</option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor="new-service-environment" name="Environment" required />
-          <select
-            id="new-service-environment"
-            required
-            value={draft.environment}
-            onChange={(event) => setDraft({ ...draft, environment: event.target.value })}
-            className="rounded border border-border bg-background px-3 py-2"
-          >
-            {EXTERNAL_SERVICE_ENVIRONMENTS.map((environment) => (
-              <option key={environment} value={environment}>{environment}</option>
-            ))}
-          </select>
-        </div>
-        <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor="new-service-provider" name="Provider" />
-          <input
-            id="new-service-provider"
-            placeholder="Stripe, Inc."
-            value={draft.provider}
-            onChange={(event) => setDraft({ ...draft, provider: event.target.value })}
-            className="rounded border border-border bg-background px-3 py-2"
-          />
-        </div>
-        <div className="flex flex-col gap-1 sm:col-span-2">
-          <FieldLabel htmlFor="new-service-endpoint" name="Endpoint" />
-          <input
-            id="new-service-endpoint"
-            placeholder="https://api.example.com"
-            value={draft.endpoint}
-            onChange={(event) => setDraft({ ...draft, endpoint: event.target.value })}
-            className="rounded border border-border bg-background px-3 py-2"
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor="new-service-protocol" name="Protocol" />
-          <input
-            id="new-service-protocol"
-            placeholder="HTTPS"
-            value={draft.protocol}
-            onChange={(event) => setDraft({ ...draft, protocol: event.target.value })}
-            className="rounded border border-border bg-background px-3 py-2"
-          />
-        </div>
-        <div className="flex flex-col gap-1">
-          <FieldLabel htmlFor="new-service-port" name="Port" />
-          <input
-            id="new-service-port"
-            type="number"
-            min={1}
-            max={65535}
-            placeholder="443"
-            value={draft.port}
-            onChange={(event) => setDraft({ ...draft, port: event.target.value })}
-            className="rounded border border-border bg-background px-3 py-2"
-          />
-        </div>
-        <div className="flex items-end sm:col-span-2 lg:col-span-4">
-          <button
-            disabled={create.isPending}
-            className="flex items-center gap-1 rounded bg-primary px-3 py-2 font-semibold text-primary-foreground disabled:opacity-50"
-          >
-            <Plus size={16} />Record service
-          </button>
-        </div>
-      </form>
+        </label>
 
-      <div className="flex w-full max-w-[28rem] items-center gap-2 rounded border border-border bg-panel px-3 py-2">
-        <Search size={16} className="text-muted-foreground" />
-        <input
-          aria-label="Search external services"
-          placeholder="Search name, kind or provider"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          className="h-7 min-w-0 flex-1 bg-transparent text-sm outline-none"
-        />
+        <button
+          type="button"
+          ref={recordButtonRef}
+          onClick={openDialog}
+          className="ml-auto flex h-9 shrink-0 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground shadow-[0_0_24px_oklch(0.62_0.22_25/0.35)] transition-all hover:bg-primary/90 hover:shadow-[0_0_32px_oklch(0.62_0.22_25/0.5)]"
+        >
+          <Plus size={16} />
+          Record service
+        </button>
       </div>
+
+      {dialogOpen && (
+        <RecordServiceDialog
+          draft={draft}
+          error={createError}
+          submitting={creating}
+          nameRef={nameInputRef}
+          onChange={(patch) => {
+            setCreateError(null);
+            setDraft((current) => ({ ...current, ...patch }));
+          }}
+          onClose={closeDialog}
+          onSubmit={(event) => void submit(event)}
+        />
+      )}
 
       {status === "pending" && <p className="text-sm text-muted-foreground">Loading…</p>}
       {status === "error" && <p className="text-sm text-destructive">External services could not be loaded.</p>}
