@@ -7,6 +7,7 @@ import { API_ENDPOINTS } from "@/config/endpoints";
 import { ServerService } from "@/services/serverService";
 import { ApplicationService } from "@/services/applicationService";
 import { isNonEmptyIdentifier, type CreateApplicationRequest } from "@/shared/api/applicationTypes";
+import { Combobox } from "@/shared/ui/Combobox";
 
 const inputCls = "w-full bg-background border border-border text-foreground text-sm rounded-lg p-2.5 focus:ring-1 focus:ring-primary focus:border-primary outline-none transition-all";
 const labelCls = "text-sm font-medium text-muted-foreground";
@@ -22,6 +23,8 @@ export function RegisterModal({ onClose, onSuccess, servers = [], defaultMode = 
   const [formMode, setFormMode] = useState<"infra" | "app" | "datacenter">(defaultMode);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [serverQuery, setServerQuery] = useState("");
+  const [serverError, setServerError] = useState(false);
 
   // ── Fetch Datacenters ──────────────────────────────────────────────────────────────────
   const { data: datacenters = [] } = useQuery({
@@ -38,13 +41,16 @@ export function RegisterModal({ onClose, onSuccess, servers = [], defaultMode = 
 
   // ── Fetch Servers (Dynamic Fetch) ────────────────────────────────────────────────────────
   const [availableServers, setAvailableServers] = useState<Schemas["ServerResponseDto"][]>([]);
+  const [serversState, setServersState] = useState<"loading" | "error" | "ready">("loading");
 
   useEffect(() => {
     const fetchServers = async () => {
       try {
         setAvailableServers(await ServerService.getServers());
+        setServersState("ready");
       } catch (err) {
         console.error("Failed to fetch servers:", err);
+        setServersState("error");
       }
     };
     void fetchServers();
@@ -167,6 +173,7 @@ export function RegisterModal({ onClose, onSuccess, servers = [], defaultMode = 
   const handleSubmit = async () => {
     setLoading(true);
     setError(null);
+    setServerError(false);
     try {
       if (formMode === "infra") {
         if (!infraData.datacenterId || !infraData.ipAddress || !infraData.hostname || !infraData.osType) {
@@ -177,18 +184,32 @@ export function RegisterModal({ onClose, onSuccess, servers = [], defaultMode = 
         if (!appData.appCode || !appData.appName || !appData.ownerTeam) {
           throw new Error("App Code, App Name, and Owner Team are required");
         }
+        const typedServer = serverQuery.trim();
+        let serverId = appData.serverId;
+        if (!serverId && typedServer) {
+          // A hostname typed by hand chooses only its own server, and only when no other server has it.
+          const named = availableServers.filter(
+            (server) => (server.hostname ?? "").toLowerCase() === typedServer.toLowerCase(),
+          );
+          if (named.length !== 1 || !named[0].id) {
+            setServerError(true);
+            return;
+          }
+          serverId = named[0].id;
+          setAppData((prev) => ({ ...prev, serverId }));
+        }
         const payload: CreateApplicationRequest = {
           appCode: appData.appCode,
           appName: appData.appName,
           ownerTeam: appData.ownerTeam,
           labels: appData.labels,
         };
-        if (appData.serverId) {
-          if (!isNonEmptyIdentifier(appData.serverId)) {
+        if (serverId) {
+          if (!isNonEmptyIdentifier(serverId)) {
             throw new Error("A non-empty deployment server identifier is required.");
           }
           payload.deployment = {
-            serverId: appData.serverId,
+            serverId,
             portNumber: Number(appData.portNumber),
             protocol: appData.protocol,
           };
@@ -213,16 +234,24 @@ export function RegisterModal({ onClose, onSuccess, servers = [], defaultMode = 
     }
   };
 
+  const serverOptions = availableServers
+    .filter((server) => Boolean(server.id))
+    .map((server) => ({
+      value: server.id ?? "",
+      label: server.hostname ?? "",
+      description: server.ipAddress ?? "",
+    }));
+
   return createPortal(
     <div className="fixed inset-0 flex items-center justify-center bg-black/60 z-50 p-4" onClick={onClose}>
       <div
         id="register-modal-wrapper"
-        className="bg-surface border border-border rounded-xl shadow-2xl w-full max-w-lg flex flex-col overflow-hidden"
-        style={{ minWidth: '420px' }}
+        className="bg-surface border border-border rounded-xl shadow-2xl w-full max-w-[32rem] flex flex-col"
+        style={{ height: "min(44rem, calc(100vh - 2rem))" }}
         onClick={(e) => e.stopPropagation()}
       >
           {/* ── Modal Header ── */}
-          <div className="flex justify-between items-center p-5 border-b border-border">
+          <div className="shrink-0 flex justify-between items-center p-5 border-b border-border">
             <h3 className="text-xl font-bold text-foreground font-display">Register New Entity</h3>
             <button onClick={onClose} className="text-muted-foreground hover:text-foreground transition-colors focus:outline-none">
               <X size={24} />
@@ -230,7 +259,7 @@ export function RegisterModal({ onClose, onSuccess, servers = [], defaultMode = 
           </div>
 
           {/* ── Tab Switcher ── */}
-          <div className="px-5 pt-5">
+          <div className="shrink-0 px-5 pt-5">
             <div className="flex flex-row bg-panel border border-border rounded-lg p-1">
               <button
                 onClick={() => setFormMode("infra")}
@@ -266,7 +295,7 @@ export function RegisterModal({ onClose, onSuccess, servers = [], defaultMode = 
           </div>
 
           {/* ── Form Body ── */}
-          <div className="p-5 flex flex-col gap-5">
+          <div className="p-5 flex flex-col gap-5 flex-1 min-h-0 overflow-y-auto">
             {error && (
               <div className="p-4 bg-danger/10 border border-danger/20 rounded-lg text-danger text-sm">
                 {error}
@@ -370,19 +399,30 @@ export function RegisterModal({ onClose, onSuccess, servers = [], defaultMode = 
                 <div className="grid grid-cols-2 gap-4">
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor="serverId" className={labelCls}>Select Server</label>
-                    <select
+                    <Combobox
                       id="serverId"
-                      className={inputCls}
+                      inputClassName={inputCls}
                       value={appData.serverId}
-                      onChange={(e) => setAppData({ ...appData, serverId: e.target.value })}
-                    >
-                      <option value="" className="bg-background">Select server...</option>
-                      {availableServers.map((s) => (
-                        <option key={s.id} value={s.id} className="bg-background">
-                          {s.hostname} ({s.ipAddress})
-                        </option>
-                      ))}
-                    </select>
+                      options={serverOptions}
+                      loading={serversState === "loading"}
+                      loadingMessage="Loading servers…"
+                      errorMessage={serversState === "error" ? "Could not load servers." : undefined}
+                      placeholder="Select server..."
+                      invalid={serverError}
+                      onChange={(serverId) => {
+                        setAppData((prev) => ({ ...prev, serverId }));
+                        setServerError(false);
+                      }}
+                      onInputChange={(text) => {
+                        setServerQuery(text);
+                        setServerError(false);
+                      }}
+                    />
+                    {serverError && (
+                      <p role="alert" className="text-xs text-danger">
+                        Select a server from the list, or clear the field.
+                      </p>
+                    )}
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <label htmlFor="ownerTeam" className={labelCls}>Owner Team</label>
@@ -486,7 +526,7 @@ export function RegisterModal({ onClose, onSuccess, servers = [], defaultMode = 
           </div>
 
           {/* ── Modal Footer ── */}
-          <div className="flex justify-end items-center gap-4 p-5 border-t border-border">
+          <div className="shrink-0 flex justify-end items-center gap-4 p-5 border-t border-border">
             <button
               onClick={onClose}
               disabled={loading}
@@ -497,7 +537,7 @@ export function RegisterModal({ onClose, onSuccess, servers = [], defaultMode = 
             <button
               onClick={handleSubmit}
               disabled={loading}
-              className="bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium py-2 px-5 rounded-lg transition-colors shadow-lg shadow-primary/20 disabled:opacity-50 active:scale-95"
+              className="w-48 whitespace-nowrap bg-primary hover:bg-primary/90 text-primary-foreground text-sm font-medium py-2 px-5 rounded-lg transition-colors shadow-lg shadow-primary/20 disabled:opacity-50 active:scale-95"
             >
               {loading ? "Submitting..." : (formMode === "infra" ? "Submit Server" : formMode === "app" ? "Deploy App" : "Create Datacenter")}
             </button>
