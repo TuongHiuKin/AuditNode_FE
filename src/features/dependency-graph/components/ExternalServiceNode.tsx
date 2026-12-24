@@ -10,9 +10,10 @@ import type { ExternalServiceNodeData } from "@/features/dependency-graph/types"
  * owner's infrastructure boundary, and an operator scanning the graph needs to see
  * that at a glance rather than reading a label.
  *
- * Only a source handle is exposed. Nothing may depend *on* an external service's
- * "port" here, because the canvas models direction as caller -> callee and an
- * external service is always the callee.
+ * The target handle on the left receives a connection from an application (an external
+ * service is always the callee). The source handle on the right lets a drag start here, so
+ * pulling a line out of an external service reaches `validateConnection` and its refusal
+ * message instead of failing silently.
  */
 function ExternalServiceNodeComponent({ data, selected }: NodeProps) {
   const node = data as unknown as ExternalServiceNodeData;
@@ -42,6 +43,7 @@ function ExternalServiceNodeComponent({ data, selected }: NodeProps) {
         </div>
       </div>
       <Handle type="target" position={Position.Left} className="!bg-primary" />
+      <Handle type="source" position={Position.Right} className="!bg-primary" />
     </div>
   );
 }
