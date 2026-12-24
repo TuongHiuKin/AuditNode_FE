@@ -446,7 +446,7 @@ describe("ServerTable row editing", () => {
 
     const row = rowAt(0);
     expect(within(row).getByLabelText(/hostname/i)).toHaveValue("hanoi-web-01");
-    expect(within(row).getByLabelText(/os/i)).toHaveValue("Ubuntu 22.04");
+    expect(within(row).getByLabelText(/\bos\b/i)).toHaveValue("Ubuntu 22.04");
     expect(within(row).getByLabelText(/environment/i)).toHaveValue("Production");
     expect(within(row).getByLabelText(/status/i)).toHaveValue("Active");
     expect(within(row).getByRole("button", { name: "Save" })).toBeVisible();
@@ -564,13 +564,22 @@ describe("ServerTable row editing", () => {
     });
 
     expect(within(rowAt(0)).getByLabelText(/hostname/i)).toHaveValue("hanoi-web-02");
+    await waitFor(() => expect(within(rowAt(0)).getByLabelText(/\bos\b/i)).toHaveValue("Debian 13"));
     expect(within(rowAt(0)).getByRole("button", { name: "Save" })).toBeVisible();
     await user.click(within(rowAt(0)).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(apiClient.put).toHaveBeenCalledTimes(1));
     expect(apiClient.put).toHaveBeenCalledWith(
       "/api/v1/servers/srv-hanoi",
-      expect.objectContaining({ hostname: "hanoi-web-02", ...storedPayload }),
+      expect.objectContaining({
+        hostname: "hanoi-web-02",
+        ipAddress: "10.0.4.11",
+        osType: "Debian 13",
+        environment: "Production",
+        status: "Active",
+        datacenterId: "dc-saigon",
+        labels: null,
+      }),
     );
   });
 
@@ -593,8 +602,9 @@ describe("ServerTable row editing", () => {
     await waitFor(() => expect(screen.getByText("saigon-web-01")).toBeDefined());
 
     const row = rowAt(1);
-    const edit = within(row).getByRole("button", { name: /edit|permission/i });
+    const edit = within(row).getByRole("button", { name: "Edit" });
     expect(edit).toBeDisabled();
+    expect(edit).toHaveAccessibleDescription("You do not have permission to do this.");
     await user.click(edit);
 
     expect(within(row).queryByRole("button", { name: "Save" })).toBeNull();

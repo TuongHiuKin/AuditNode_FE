@@ -659,13 +659,24 @@ describe("AppTable row editing", () => {
     });
 
     expect(within(rowAt(0)).getByLabelText(/name/i)).toHaveValue("Checkout web EU");
+    await waitFor(() => {
+      expect(within(rowAt(0)).getByLabelText(/owner/i)).toHaveValue("Platform");
+      expect(within(rowAt(0)).getByLabelText(/risk/i)).toHaveValue("Critical");
+    });
     expect(within(rowAt(0)).getByRole("button", { name: "Save" })).toBeVisible();
     await user.click(within(rowAt(0)).getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(apiClient.put).toHaveBeenCalledTimes(1));
     expect(apiClient.put).toHaveBeenCalledWith(
       "/api/v1/applications/app-1",
-      expect.objectContaining({ appName: "Checkout web EU", ...storedPayload }),
+      expect.objectContaining({
+        appName: "Checkout web EU",
+        ownerTeam: "Platform",
+        risk: "Critical",
+        icon: "shopping-cart",
+        techStack: "React 19",
+        labels: null,
+      }),
     );
   });
 
@@ -688,8 +699,9 @@ describe("AppTable row editing", () => {
     await waitFor(() => expect(screen.getByText("Reporting")).toBeDefined());
 
     const row = rowAt(1);
-    const edit = within(row).getByRole("button", { name: /edit|permission/i });
+    const edit = within(row).getByRole("button", { name: "Edit" });
     expect(edit).toBeDisabled();
+    expect(edit).toHaveAccessibleDescription("You do not have permission to do this.");
     await user.click(edit);
 
     expect(within(row).queryByRole("button", { name: "Save" })).toBeNull();
