@@ -68,7 +68,6 @@ function TableSkeleton() {
 // ── ServerTable ───────────────────────────────────────────────────────────────
 export function ServerTable({
   onEditClick,
-  onMigrateClick,
   onDeleteClick,
   filterId,
   onSelectResult,
@@ -84,7 +83,6 @@ export function ServerTable({
   onRegisterRowEditGuard,
 }: {
   onEditClick: (id: string, type: "SERVER" | "APP") => void;
-  onMigrateClick: (id: string) => void;
   onDeleteClick: (id: string, name: string) => void;
   filterId?: string;
   onSelectResult: (id: string, type: 'SERVER' | 'APP') => void;
@@ -471,7 +469,6 @@ export function ServerTable({
                           onDepClick={(id, env) => goToDep(id, env)}
                           onEditClick={() => startRowEdit(server)}
                           editButtonId={editButtonId(server.id ?? "")}
-                          onMigrateClick={onMigrateClick}
                           onDeleteClick={onDeleteClick}
                           isSelectionMode={isSelectionMode}
                         />
@@ -604,7 +601,7 @@ function ServerRowEditor({
 
 // ── ServerRowItem ─────────────────────────────────────────────────────────────
 function ServerRowItem({
-  server, expanded, isSelected, onSelect, onToggle, onDepClick, onEditClick, editButtonId, onMigrateClick, onDeleteClick, isSelectionMode,
+  server, expanded, isSelected, onSelect, onToggle, onDepClick, onEditClick, editButtonId, onDeleteClick, isSelectionMode,
 }: {
   server: ServerRow;
   expanded: boolean;
@@ -614,7 +611,6 @@ function ServerRowItem({
   onDepClick: (id: string, env?: string) => void;
   onEditClick: () => void;
   editButtonId?: string;
-  onMigrateClick: (id: string) => void;
   onDeleteClick: (id: string, name: string) => void;
   isSelectionMode: boolean;
 }) {

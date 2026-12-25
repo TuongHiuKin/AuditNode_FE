@@ -1,10 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 
 /**
- * The two inventory drawers (Edit Resource and Edit Deployment) stay in the DOM while they are
- * closed so that they can slide in. Closed, they sit off screen and are inert: no control of
- * them may take focus by Tab until the drawer opens, and once it opens its fields are reached as
- * before and take input.
+ * The Edit Resource drawer stays in the DOM while it is closed so that it can slide in. Closed,
+ * it sits off screen and is inert: no control of it may take focus by Tab until the drawer opens,
+ * and once it opens its fields are reached as before and take input.
  */
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -170,22 +169,22 @@ async function startFromBodyFocus(page: Page): Promise<void> {
 test("closed drawers take no focus in the tab order", async ({ page }) => {
   await openApplications(page);
 
-  // Both drawers are mounted and closed: off screen, inert, with their controls still in the DOM.
-  for (const title of ["Edit Resource", "Edit Deployment"]) {
-    const root = page.locator(".fixed.inset-0", { has: page.getByRole("heading", { name: title }) });
-    await expect(root, `the ${title} drawer is mounted while closed`).toHaveCount(1);
-    await expect(root, `the closed ${title} drawer is inert`).toHaveAttribute("inert", "");
-    const heading = page.getByRole("heading", { name: title });
-    const box = await heading.boundingBox();
-    expect(box, `the closed ${title} drawer has a box`).toBeTruthy();
-    expect(box!.x, `the closed ${title} drawer sits off screen (x=${box!.x.toFixed(1)})`).toBeGreaterThanOrEqual(1440);
-  }
+  // The Edit Deployment drawer is gone: neither its heading nor its submit button is on the page.
+  await expect.soft(page.getByRole("heading", { name: "Edit Deployment" }), "the Edit Deployment heading is gone").toHaveCount(0);
+  await expect.soft(page.getByRole("button", { name: "Update Configuration" }), "the Update Configuration button is gone").toHaveCount(0);
+
+  // The Edit Resource drawer is mounted and closed: off screen, inert, with its controls still in the DOM.
+  const title = "Edit Resource";
+  const root = page.locator(".fixed.inset-0", { has: page.getByRole("heading", { name: title }) });
+  await expect(root, `the ${title} drawer is mounted while closed`).toHaveCount(1);
+  await expect(root, `the closed ${title} drawer is inert`).toHaveAttribute("inert", "");
+  const heading = page.getByRole("heading", { name: title });
+  const box = await heading.boundingBox();
+  expect(box, `the closed ${title} drawer has a box`).toBeTruthy();
+  expect(box!.x, `the closed ${title} drawer sits off screen (x=${box!.x.toFixed(1)})`).toBeGreaterThanOrEqual(1440);
   const save = page.getByRole("button", { name: "Save Changes" });
-  const update = page.getByRole("button", { name: "Update Configuration" });
   await expect(save).toHaveCount(1);
-  await expect(update).toHaveCount(1);
   expect((await save.boundingBox())!.x, "Save Changes is off screen while its drawer is closed").toBeGreaterThanOrEqual(1440);
-  expect((await update.boundingBox())!.x, "Update Configuration is off screen while its drawer is closed").toBeGreaterThanOrEqual(1440);
 
   await startFromBodyFocus(page);
   const stops = await tabWalk(page, 60);

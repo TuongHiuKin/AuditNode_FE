@@ -57,7 +57,6 @@ function TableSkeleton() {
 // ── AppTable ──────────────────────────────────────────────────────────────────
 export function AppTable({
   onEditClick,
-  onMigrateClick,
   onDeleteClick,
   filterId,
   onSelectResult,
@@ -73,7 +72,6 @@ export function AppTable({
   onRegisterRowEditGuard,
 }: {
   onEditClick: (id: string, type: "SERVER" | "APP") => void;
-  onMigrateClick: (id: string) => void;
   onDeleteClick: (id: string, name: string) => void;
   filterId?: string;
   onSelectResult: (id: string, type: 'SERVER' | 'APP') => void;
@@ -426,7 +424,6 @@ export function AppTable({
                         onDepClick={(id, env) => goToDep(id, env)} 
                         onEditClick={() => startRowEdit(app)}
                         editButtonId={editButtonId(app.id ?? "")}
-                        onMigrateClick={onMigrateClick}
                         onDeleteClick={onDeleteClick}
                         isSelectionMode={isSelectionMode}
                         movePurpose={movePurpose}
@@ -543,7 +540,7 @@ function AppRowEditor({
 
 // ── AppRowItem ────────────────────────────────────────────────────────────────
 function AppRowItem({
-  app, expanded, isSelected, onSelect, onToggle, onDepClick, onEditClick, editButtonId, onMigrateClick, onDeleteClick, isSelectionMode, movePurpose,
+  app, expanded, isSelected, onSelect, onToggle, onDepClick, onEditClick, editButtonId, onDeleteClick, isSelectionMode, movePurpose,
 }: { 
   app: AppRow; 
   expanded: boolean; 
@@ -553,7 +550,6 @@ function AppRowItem({
   onDepClick: (id: string, env?: string) => void;
   onEditClick: () => void;
   editButtonId?: string;
-  onMigrateClick: (id: string) => void;
   onDeleteClick: (id: string, name: string) => void;
   isSelectionMode: boolean;
   /** The move selection only takes rows the user may edit, and marks them with a real checkbox. */

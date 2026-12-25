@@ -229,7 +229,6 @@ describe("inventory row editing while the list reloads", () => {
         <MemoryRouter>
           <ServerTable
             onEditClick={onEditClick}
-            onMigrateClick={vi.fn()}
             onDeleteClick={vi.fn()}
             onSelectResult={vi.fn()}
             onClearFilter={vi.fn()}
@@ -248,7 +247,6 @@ describe("inventory row editing while the list reloads", () => {
         <MemoryRouter>
           <AppTable
             onEditClick={onEditClick}
-            onMigrateClick={vi.fn()}
             onDeleteClick={vi.fn()}
             onSelectResult={vi.fn()}
             onClearFilter={vi.fn()}
@@ -270,7 +268,6 @@ describe("inventory row editing while the list reloads", () => {
           <CatalogAccessProvider principalId="user-1">
             <ServerTable
               onEditClick={onEditClick}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()}
               onClearFilter={vi.fn()}
@@ -292,7 +289,6 @@ describe("inventory row editing while the list reloads", () => {
           <CatalogAccessProvider principalId="user-1">
             <AppTable
               onEditClick={onEditClick}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()}
               onClearFilter={vi.fn()}
@@ -314,7 +310,6 @@ describe("inventory row editing while the list reloads", () => {
             <OwnerFilterProbe />
             <ServerTable
               onEditClick={onEditClick}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()}
               onClearFilter={vi.fn()}

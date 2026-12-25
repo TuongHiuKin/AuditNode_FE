@@ -53,12 +53,6 @@ export interface UpdateApplicationRequest {
   portNumber?: number;
 }
 
-export interface MigrateApplicationRequest {
-  portMappingId: string;
-  serverId: string;
-  portNumber: number;
-}
-
 /** One deployment the user asks to move to the target server. */
 export interface MoveDeploymentItemRequest {
   portMappingId: string;

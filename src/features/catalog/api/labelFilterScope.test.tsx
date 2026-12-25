@@ -84,7 +84,6 @@ describe("label filter scope", () => {
           <CatalogAccessProvider principalId="user-1" initialFilters={{ ownerUserId: null, labelIds: [LABEL_ENV_PROD] }}>
             <AppTable
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()}
               onClearFilter={vi.fn()}

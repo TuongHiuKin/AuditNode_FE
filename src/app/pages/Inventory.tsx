@@ -3,7 +3,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ServerTable } from "@/features/inventory/components/ServerTable";
 import { AppTable } from "@/features/inventory/components/AppTable";
 import { EditEntityDrawer } from "@/features/inventory/components/EditEntityDrawer";
-import { MigrationDrawer } from "@/features/inventory/components/MigrationDrawer";
 import { DeleteConfirmationModal } from "@/features/inventory/components/DeleteConfirmationModal";
 import { useInventoryContext } from "@/app/pages/InventoryLayout";
 
@@ -16,9 +15,6 @@ export function Inventory({ type }: { type: "servers" | "applications" }) {
     id: null,
     type: null,
   });
-
-  // Migration State
-  const [migrateAppId, setMigrateAppId] = useState<string | null>(null);
 
   // Delete State
   const [deleteEntity, setDeleteEntity] = useState<{ id: string | null; name: string | null; type: "SERVER" | "APP" | null }>({
@@ -40,10 +36,6 @@ export function Inventory({ type }: { type: "servers" | "applications" }) {
     setEditEntity({ id, type });
   };
 
-  const handleMigrateClick = (id: string) => {
-    setMigrateAppId(id);
-  };
-
   const handleDeleteClick = (id: string, name: string, type: "SERVER" | "APP") => {
     setDeleteEntity({ id, name, type });
   };
@@ -55,7 +47,6 @@ export function Inventory({ type }: { type: "servers" | "applications" }) {
         {type === "servers"
           ? <ServerTable
               onEditClick={handleEditClick}
-              onMigrateClick={handleMigrateClick}
               onDeleteClick={(id, name) => handleDeleteClick(id, name, "SERVER")}
               filterId={filterId}
               onSelectResult={handleSelectResult}
@@ -72,7 +63,6 @@ export function Inventory({ type }: { type: "servers" | "applications" }) {
             />
           : <AppTable
               onEditClick={handleEditClick}
-              onMigrateClick={handleMigrateClick}
               onDeleteClick={(id, name) => handleDeleteClick(id, name, "APP")}
               filterId={filterId}
               onSelectResult={handleSelectResult}
@@ -93,17 +83,6 @@ export function Inventory({ type }: { type: "servers" | "applications" }) {
         entityId={editEntity.id}
         entityType={editEntity.type}
         onClose={() => setEditEntity({ id: null, type: null })}
-        onApplicationsUpdated={() => {
-          queryClient.invalidateQueries({ queryKey: ["catalog"] });
-        }}
-        onServersUpdated={() => {
-          queryClient.invalidateQueries({ queryKey: ["catalog"] });
-        }}
-      />
-
-      <MigrationDrawer
-        applicationId={migrateAppId}
-        onClose={() => setMigrateAppId(null)}
         onApplicationsUpdated={() => {
           queryClient.invalidateQueries({ queryKey: ["catalog"] });
         }}

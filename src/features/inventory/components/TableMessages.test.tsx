@@ -87,7 +87,6 @@ function renderTable(kind: "servers" | "applications", labelIds: string[] = []) 
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const shared = {
     onEditClick: vi.fn(),
-    onMigrateClick: vi.fn(),
     onDeleteClick: vi.fn(),
     onSelectResult: vi.fn(),
     onClearFilter: vi.fn(),
