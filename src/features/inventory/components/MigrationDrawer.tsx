@@ -118,7 +118,7 @@ export function MigrationDrawer({
 
   return (
     <Portal>
-    <div className={`fixed inset-0 z-[110] flex justify-end ${isOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
+    <div inert={!isOpen} className={`fixed inset-0 z-[110] flex justify-end ${isOpen ? 'pointer-events-auto' : 'pointer-events-none'}`}>
       <div 
         className={`absolute inset-0 bg-black/60 backdrop-blur-sm transition-opacity duration-300 ${isOpen ? 'opacity-100' : 'opacity-0'}`} 
         onClick={onClose} 
