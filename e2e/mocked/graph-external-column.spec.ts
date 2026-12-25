@@ -164,6 +164,16 @@ async function waitForEveryNodeVisible(page: Page): Promise<void> {
   }), { timeout: 15000, message: "every box on the canvas is drawn" }).toBe(0);
 }
 
+/**
+ * Reads the boxes once they are drawn. Rearrange drops the size React Flow measured for a box,
+ * so every box is drawn hidden until it is measured again; while hidden, an application is placed
+ * at the corner of its server. That place is nobody's place, so it is not read here.
+ */
+async function readDrawnNodes(page: Page): Promise<NodeReading[]> {
+  await waitForEveryNodeVisible(page);
+  return readNodes(page);
+}
+
 /** Every node on the canvas, measured in flow coordinates (viewport transform undone). */
 async function readNodes(page: Page): Promise<NodeReading[]> {
   return page.evaluate(() => {
@@ -389,7 +399,7 @@ test.describe("External services stand in their own column beside the farthest s
     await page.getByRole("button", { name: /rearrange/i }).click();
 
     await expect.poll(async () => canvasProblems(await readNodes(page)), { timeout: 5000 }).toEqual([]);
-    const arranged = new Map((await readNodes(page)).map((reading) => [reading.id, reading.box]));
+    const arranged = new Map((await readDrawnNodes(page)).map((reading) => [reading.id, reading.box]));
     expect(writes, "Rearrange stores nothing before Save").toHaveLength(0);
 
     await saveNetwork(page);
