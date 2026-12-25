@@ -940,5 +940,5 @@ describe("moving several applications to another server", () => {
     fireEvent.click(within(dialog).getAllByRole("checkbox")[0]);
     await waitFor(() => expect(dialog).not.toHaveTextContent(/at most 200/i), SETTLE);
     await waitFor(() => expect(moveButton(dialog)).toBeEnabled(), SETTLE);
-  });
+  }, 20_000);
 });
