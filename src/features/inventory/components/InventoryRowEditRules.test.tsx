@@ -159,7 +159,6 @@ describe("inventory row editing rules", () => {
         <MemoryRouter>
           <ServerTable
             onEditClick={onEditClick}
-            onMigrateClick={vi.fn()}
             onDeleteClick={vi.fn()}
             onSelectResult={vi.fn()}
             onClearFilter={vi.fn()}
@@ -178,7 +177,6 @@ describe("inventory row editing rules", () => {
         <MemoryRouter>
           <AppTable
             onEditClick={onEditClick}
-            onMigrateClick={vi.fn()}
             onDeleteClick={vi.fn()}
             onSelectResult={vi.fn()}
             onClearFilter={vi.fn()}

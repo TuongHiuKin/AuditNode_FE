@@ -1,7 +1,6 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { EditEntityDrawer } from "@/features/inventory/components/EditEntityDrawer";
-import { MigrationDrawer } from "@/features/inventory/components/MigrationDrawer";
 import apiClient from "@/shared/api/client";
 
 /**
@@ -121,47 +120,5 @@ describe("closed drawers are inert", () => {
     await waitFor(() => expect(first!.value).toBe("Checkout web"));
     fireEvent.change(first!, { target: { value: "Checkout web 2" } });
     expect(first!.value).toBe("Checkout web 2");
-  });
-
-  it("MigrationDrawer closed: its root is inert and holds its controls", () => {
-    render(
-      <MigrationDrawer
-        applicationId={null}
-        onClose={vi.fn()}
-        onApplicationsUpdated={vi.fn()}
-        onServersUpdated={vi.fn()}
-      />,
-    );
-
-    const root = drawerRoot("Edit Deployment");
-    expect(root.hasAttribute("inert")).toBe(true);
-    expect(root.querySelector(".translate-x-full")).toBeTruthy();
-    expect(root.className).toContain("pointer-events-none");
-    const update = screen.getByRole("button", { name: "Update Configuration" });
-    expect(root.contains(update)).toBe(true);
-    expect(update.closest("[inert]")).toBe(root);
-  });
-
-  it("MigrationDrawer open: the root is not inert and its fields take input", async () => {
-    render(
-      <MigrationDrawer
-        applicationId="app-1"
-        onClose={vi.fn()}
-        onApplicationsUpdated={vi.fn()}
-        onServersUpdated={vi.fn()}
-      />,
-    );
-
-    const root = drawerRoot("Edit Deployment");
-    await waitFor(() => expect(root.hasAttribute("inert")).toBe(false));
-    expect(root.className).toContain("pointer-events-auto");
-    expect(root.querySelector(".translate-x-0")).toBeTruthy();
-
-    const server = root.querySelector<HTMLSelectElement>("#migration-serverId");
-    expect(server, "the target server field").toBeTruthy();
-    expect(server!.closest("[inert]")).toBeNull();
-    await waitFor(() => expect(root.textContent).toContain("server-01 (10.0.0.1)"));
-    fireEvent.change(server!, { target: { value: "srv-2" } });
-    expect(server!.value).toBe("srv-2");
   });
 });

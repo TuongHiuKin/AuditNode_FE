@@ -67,7 +67,6 @@ describe("ServerTable", () => {
           <MemoryRouter>
             <ServerTable 
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()} 
               onClearFilter={vi.fn()} 
@@ -100,7 +99,6 @@ describe("ServerTable", () => {
           <MemoryRouter>
             <ServerTable 
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()} 
               onClearFilter={vi.fn()} 
@@ -137,7 +135,6 @@ describe("ServerTable", () => {
           <MemoryRouter>
             <ServerTable 
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()} 
               onClearFilter={vi.fn()} 
@@ -166,7 +163,6 @@ describe("ServerTable", () => {
           <MemoryRouter>
             <ServerTable 
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()} 
               onClearFilter={vi.fn()} 
@@ -229,7 +225,6 @@ describe("ServerTable datacenter filter, label filter and row text", () => {
         <MemoryRouter>
           <ServerTable
             onEditClick={vi.fn()}
-            onMigrateClick={vi.fn()}
             onDeleteClick={vi.fn()}
             onSelectResult={vi.fn()}
             onClearFilter={vi.fn()}
@@ -295,7 +290,6 @@ describe("ServerTable datacenter filter, label filter and row text", () => {
           <CatalogAccessProvider principalId="user-1">
             <ServerTable
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()}
               onClearFilter={vi.fn()}
@@ -419,7 +413,6 @@ describe("ServerTable row editing", () => {
         <MemoryRouter>
           <ServerTable
             onEditClick={onEditClick}
-            onMigrateClick={vi.fn()}
             onDeleteClick={vi.fn()}
             onSelectResult={vi.fn()}
             onClearFilter={vi.fn()}

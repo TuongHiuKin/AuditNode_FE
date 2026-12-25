@@ -50,7 +50,6 @@ function renderTable(options: {
         <CatalogAccessProvider principalId="user-1" initialFilters={{ ownerUserId: null, labelIds: options.labelIds ?? [] }}>
           <ServerTable
             onEditClick={vi.fn()}
-            onMigrateClick={vi.fn()}
             onDeleteClick={vi.fn()}
             onSelectResult={vi.fn()}
             onClearFilter={vi.fn()}

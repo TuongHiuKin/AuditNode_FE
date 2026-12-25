@@ -13,7 +13,6 @@ export const API_ENDPOINTS = {
     BASE: "/api/v1/applications",
     BY_ID: (id: string) => `/api/v1/applications/${id}`,
     DEPENDENCIES_COUNT: (id: string) => `/api/v1/infrastructure/apps/${id}/dependencies-count`,
-    MIGRATE: "/api/v1/infrastructure/apps/migrate",
     PURGE: (id: string) => `/api/v1/infrastructure/apps/${id}/purge`,
     EXPORT: "/api/v1/applications/export",
     MOVE_PREVIEW: "/api/v1/applications/deployments/move/preview",

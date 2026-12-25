@@ -3,7 +3,6 @@ import apiClient from "@/shared/api/client";
 import type {
   ApplicationResponse,
   CreateApplicationRequest,
-  MigrateApplicationRequest,
   MoveDeploymentsRequest,
   MoveDeploymentsResult,
   UpdateApplicationRequest,
@@ -37,15 +36,6 @@ export const ApplicationService = {
       }
     }
     await apiClient.put(API_ENDPOINTS.APPLICATIONS.BY_ID(applicationId), payload);
-  },
-
-  async migrateDeployment(payload: MigrateApplicationRequest): Promise<void> {
-    requireIdentifier(payload.portMappingId, "deployment");
-    requireIdentifier(payload.serverId, "deployment server");
-    if (payload.portNumber < 1 || payload.portNumber > 65535) {
-      throw new Error("A valid deployment port is required.");
-    }
-    await apiClient.put(API_ENDPOINTS.APPLICATIONS.MIGRATE, payload);
   },
 
   /** Answers the conflicts of moving these deployments to the target server; changes nothing. */

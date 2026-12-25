@@ -63,7 +63,6 @@ describe("AppTable Reproduction", () => {
           <MemoryRouter>
             <AppTable 
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()} 
               onClearFilter={vi.fn()} 
@@ -105,7 +104,6 @@ describe("AppTable Reproduction", () => {
           <MemoryRouter>
             <AppTable 
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()} 
               onClearFilter={vi.fn()} 
@@ -145,7 +143,6 @@ describe("AppTable Reproduction", () => {
           <MemoryRouter>
             <AppTable 
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()} 
               onClearFilter={vi.fn()} 
@@ -188,7 +185,6 @@ describe("AppTable Reproduction", () => {
           <MemoryRouter>
             <AppTable 
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()} 
               onClearFilter={vi.fn()} 
@@ -239,7 +235,6 @@ describe("AppTable Reproduction", () => {
           <MemoryRouter>
             <AppTable 
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()} 
               onClearFilter={vi.fn()} 
@@ -303,7 +298,6 @@ describe("AppTable Reproduction", () => {
           <MemoryRouter>
             <AppTable 
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()} 
               onClearFilter={vi.fn()} 
@@ -367,7 +361,6 @@ describe("AppTable Reproduction", () => {
           <MemoryRouter>
             <AppTable 
               onEditClick={vi.fn()}
-              onMigrateClick={vi.fn()}
               onDeleteClick={vi.fn()}
               onSelectResult={vi.fn()} 
               onClearFilter={vi.fn()} 
@@ -417,7 +410,6 @@ describe("AppTable Reproduction", () => {
         <MemoryRouter>
           <AppTable 
             onEditClick={vi.fn()}
-            onMigrateClick={vi.fn()}
             onDeleteClick={vi.fn()}
             onSelectResult={vi.fn()} 
             onClearFilter={vi.fn()} 
@@ -499,7 +491,6 @@ describe("AppTable row editing", () => {
         <MemoryRouter>
           <AppTable
             onEditClick={onEditClick}
-            onMigrateClick={vi.fn()}
             onDeleteClick={vi.fn()}
             onSelectResult={vi.fn()}
             onClearFilter={vi.fn()}
