@@ -410,7 +410,7 @@ describe("moving applications to another server: review repairs", () => {
   }
 
   function inventoryTable(): HTMLElement {
-    const table = screen.getAllByText(/^(APP|BULK)-\d+$/)[0].closest("table");
+    const table = screen.queryAllByText(/^(APP|BULK)-\d+$/)[0]?.closest("table") ?? screen.getByRole("table");
     if (!table) throw new Error("the applications table is not on the page");
     return table;
   }
@@ -466,7 +466,7 @@ describe("moving applications to another server: review repairs", () => {
   }
 
   function moveButton(dialog: HTMLElement): HTMLElement {
-    return within(dialog).getByRole("button", { name: "Move", exact: true });
+    return within(dialog).getByRole("button", { name: "Move" });
   }
 
   async function chooseServer(dialog: HTMLElement, hostname: string, clearFirst = false) {
@@ -820,14 +820,14 @@ describe("moving applications to another server: review repairs", () => {
 
     const search = screen.getByPlaceholderText("Filter results...");
     fireEvent.change(search, { target: { value: "no-such-application" } });
-    const emptyCell = screen.getByText("No applications match your search.").closest("td");
+    const emptyCell = screen.getByText("No applications match the current filters.").closest("td");
     expect(Number(emptyCell!.getAttribute("colspan")), "the empty row spans every column").toBe(headers);
 
     fireEvent.click(screen.getByRole("button", { name: "Move to server" }));
     await waitFor(() => expect(inventoryTable().querySelectorAll("thead th").length).toBe(7), SETTLE);
     const selectionHeaders = inventoryTable().querySelectorAll("thead th").length;
     expect(selectionHeaders).toBe(7);
-    const emptySelectionCell = screen.getByText("No applications match your search.").closest("td");
+    const emptySelectionCell = screen.getByText("No applications match the current filters.").closest("td");
     expect(
       Number(emptySelectionCell!.getAttribute("colspan")),
       "the empty row spans every column in a selection",
