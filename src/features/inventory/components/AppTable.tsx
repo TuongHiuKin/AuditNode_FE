@@ -389,7 +389,7 @@ export function AppTable({
             <tbody className="divide-y divide-border/50">
               {filteredApps.length === 0 && !editor ? (
                 <tr>
-                  <td colSpan={isSelectionMode ? 6 : 5} className="px-6 py-12 text-center text-sm text-muted-foreground italic">
+                  <td colSpan={isSelectionMode ? 7 : 6} className="px-6 py-12 text-center text-sm text-muted-foreground italic">
                     {catalogApps.isError
                       ? <span className="inline-flex items-center gap-2">
                           {`Could not load applications: ${getErrorMessage(catalogApps.error, "The server may be unreachable.")}`}
@@ -646,7 +646,7 @@ function AppRowItem({
 
       {expanded && !isSelectionMode && (
         <tr className="bg-background/40">
-          <td colSpan={isSelectionMode ? 8 : 7} className="p-0 border-t border-border">
+          <td colSpan={isSelectionMode ? 7 : 6} className="p-0 border-t border-border">
             <div className="px-12 py-4">
               <h4 className="text-[10px] font-label font-bold text-muted-foreground uppercase mb-3 flex items-center gap-2 tracking-widest">
                 <Server size={12} /> DEPLOYED SERVERS

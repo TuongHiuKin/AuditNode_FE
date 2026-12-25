@@ -249,6 +249,8 @@ export function MoveApplicationsDialog({ selectedIds, onClose, onMoved }: MoveAp
   useEffect(() => {
     const generation = ++sequence.current;
     setRefused(null);
+    // A refusal belongs to the request that was refused: changing the request clears it.
+    setMoveError(null);
     if (!canPreview) {
       setPreview({ status: "idle" });
       return;
@@ -365,6 +367,7 @@ export function MoveApplicationsDialog({ selectedIds, onClose, onMoved }: MoveAp
               onInputChange={setServerText}
               onChange={(value) => setTargetServerId(value)}
               options={serverOptions}
+              disabled={moving}
               loading={serversLoading || serversFetchingMore}
               loadingMessage="Loading servers…"
               errorMessage={serversFailed ? SERVERS_FAILED_MESSAGE : undefined}
@@ -388,8 +391,8 @@ export function MoveApplicationsDialog({ selectedIds, onClose, onMoved }: MoveAp
           )}
 
           <div className="min-h-0 overflow-x-auto rounded-lg border border-border">
-            <table className="w-full min-w-[40rem] text-left text-sm">
-              <thead className="bg-panel text-[10px] uppercase tracking-widest text-muted-foreground">
+            <table className="w-full text-left text-sm max-sm:block sm:min-w-[40rem]">
+              <thead className="bg-panel text-[10px] uppercase tracking-widest text-muted-foreground max-sm:hidden">
                 <tr>
                   <th scope="col" className="px-3 py-2 font-label font-bold">Application</th>
                   <th scope="col" className="px-3 py-2 font-label font-bold">Present server</th>
@@ -399,13 +402,16 @@ export function MoveApplicationsDialog({ selectedIds, onClose, onMoved }: MoveAp
                   <th scope="col" className="px-3 py-2 font-label font-bold">Move</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-border/50">
+              <tbody className="divide-y divide-border/50 max-sm:block">
                 {entries.map((entry) => {
                   if (entry.kind === "undeployed") {
                     return (
-                      <tr key={`undeployed-${entry.appId}`}>
-                        <td className="px-3 py-2 font-medium text-foreground">{entry.appName}</td>
-                        <td colSpan={5} className="px-3 py-2 text-xs italic text-muted-foreground">Not deployed, nothing to move</td>
+                      <tr
+                        key={`undeployed-${entry.appId}`}
+                        className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)] max-sm:gap-y-1 max-sm:px-3 max-sm:py-3"
+                      >
+                        <td className="px-3 py-2 font-medium text-foreground max-sm:block max-sm:p-0">{entry.appName}</td>
+                        <td colSpan={5} className="px-3 py-2 text-xs italic text-muted-foreground max-sm:block max-sm:p-0">Not deployed, nothing to move</td>
                       </tr>
                     );
                   }
@@ -420,11 +426,21 @@ export function MoveApplicationsDialog({ selectedIds, onClose, onMoved }: MoveAp
                   const invalid = chosen && (portOutOfRange || Boolean(conflict));
                   const messageId = `${baseId}-status-${choice.portMappingId}`;
                   return (
-                    <tr key={choice.portMappingId} className={chosen ? "" : "opacity-70"}>
-                      <td className="px-3 py-2 font-medium text-foreground">{choice.applicationName}</td>
-                      <td className="px-3 py-2 text-muted-foreground">{choice.presentHostname}</td>
-                      <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{choice.presentPort}</td>
-                      <td className="px-3 py-2">
+                    <tr
+                      key={choice.portMappingId}
+                      className={`${chosen ? "" : "opacity-70"} max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-start max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:px-3 max-sm:py-3`}
+                    >
+                      <td className="px-3 py-2 font-medium text-foreground max-sm:col-start-1 max-sm:row-start-1 max-sm:block max-sm:min-w-0 max-sm:p-0">
+                        <div>{choice.applicationName}</div>
+                        <div className="mt-0.5 text-xs text-muted-foreground sm:hidden">
+                          <span>{choice.presentHostname}</span>
+                          <span aria-hidden="true"> · </span>
+                          <span className="font-mono">{choice.presentPort}</span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-2 text-muted-foreground max-sm:hidden">{choice.presentHostname}</td>
+                      <td className="px-3 py-2 font-mono text-xs text-muted-foreground max-sm:hidden">{choice.presentPort}</td>
+                      <td className="px-3 py-2 max-sm:col-start-1 max-sm:row-start-2 max-sm:block max-sm:p-0">
                         <input
                           type="number"
                           min={MIN_PORT}
@@ -444,14 +460,14 @@ export function MoveApplicationsDialog({ selectedIds, onClose, onMoved }: MoveAp
                           }`}
                         />
                       </td>
-                      <td className="px-3 py-2 text-xs">
+                      <td className="px-3 py-2 text-xs max-sm:col-span-2 max-sm:col-start-1 max-sm:row-start-3 max-sm:block max-sm:p-0">
                         {message && (
                           <p id={messageId} className={invalid ? "font-medium text-foreground" : "text-muted-foreground"}>
                             {message}
                           </p>
                         )}
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-3 py-2 max-sm:col-start-2 max-sm:row-start-1 max-sm:block max-sm:justify-self-end max-sm:p-0">
                         <input
                           type="checkbox"
                           checked={chosen}
@@ -504,6 +520,7 @@ export function MoveApplicationsDialog({ selectedIds, onClose, onMoved }: MoveAp
             type="button"
             onClick={() => void handleMove()}
             disabled={!canMove}
+            aria-label={moving ? "Move" : undefined}
             className="flex items-center gap-2 rounded-lg bg-primary px-5 h-9 text-sm font-bold text-primary-foreground shadow-[0_0_20px_oklch(0.62_0.22_25/0.2)] transition-all hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 disabled:shadow-none"
           >
             {moving ? "Moving…" : "Move"}

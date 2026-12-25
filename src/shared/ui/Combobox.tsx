@@ -25,6 +25,8 @@ export interface ComboboxProps {
   onInputChange?: (text: string) => void;
   placeholder?: string;
   invalid?: boolean;
+  /** Disables the field; the list stays closed while the field cannot be used. */
+  disabled?: boolean;
   loading?: boolean;
   loadingMessage?: string;
   errorMessage?: string;
@@ -58,6 +60,7 @@ export function Combobox({
   onInputChange,
   placeholder,
   invalid = false,
+  disabled = false,
   loading = false,
   loadingMessage = "Loading…",
   errorMessage,
@@ -129,6 +132,7 @@ export function Combobox({
         : `${results.length} ${results.length === 1 ? "match" : "matches"} available`;
 
   const selectOption = (option: ComboboxOption) => {
+    if (disabled) return;
     showText(option.label);
     setOpen(false);
     setActiveIndex(-1);
@@ -137,6 +141,7 @@ export function Combobox({
   };
 
   const handleTextChange = (next: string) => {
+    if (disabled) return;
     showText(next);
     setOpen(true);
     setActiveIndex(-1);
@@ -147,6 +152,7 @@ export function Combobox({
   };
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (disabled) return;
     if (event.key === "ArrowDown") {
       event.preventDefault();
       if (!open) {
@@ -198,6 +204,8 @@ export function Combobox({
     }
   };
 
+  const listOpen = open && !disabled;
+
   return (
     <div className={cn("relative w-full", className)} ref={rootRef}>
       <input
@@ -205,25 +213,26 @@ export function Combobox({
         type="text"
         role="combobox"
         autoComplete="off"
-        aria-expanded={open}
+        disabled={disabled}
+        aria-expanded={listOpen}
         aria-autocomplete="list"
-        aria-controls={open ? listboxId : undefined}
+        aria-controls={listOpen ? listboxId : undefined}
         aria-activedescendant={
-          open && activeIndex >= 0 && results[activeIndex]
+          listOpen && activeIndex >= 0 && results[activeIndex]
             ? `${listboxId}-opt-${activeIndex}`
             : undefined
         }
         aria-invalid={invalid ? "true" : undefined}
         placeholder={placeholder}
-        className={cn(DEFAULT_INPUT_CLASS, inputClassName)}
+        className={cn(DEFAULT_INPUT_CLASS, "disabled:cursor-not-allowed disabled:opacity-50", inputClassName)}
         value={text}
         onChange={(event) => handleTextChange(event.target.value)}
         onClick={() => {
-          if (!open) setOpen(true);
+          if (!disabled && !open) setOpen(true);
         }}
         onKeyDown={handleKeyDown}
       />
-      {open && (
+      {listOpen && (
         <div className="absolute left-0 right-0 top-full z-50 mt-1 rounded-lg border border-border bg-surface shadow-2xl">
           {results.length > 0 && (
             <ul id={listboxId} role="listbox" className="max-h-60 overflow-y-auto py-1">

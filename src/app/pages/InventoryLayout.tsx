@@ -141,6 +141,16 @@ export function InventoryLayout() {
     setSelectedIds([]);
   }, [labelFilterKey]);
 
+  // The move selection belongs to the Applications tab of the user's own catalog: leaving either
+  // ends it and closes its dialog. The export selection keeps the behaviour it has today.
+  useEffect(() => {
+    if (selectionPurpose !== "move") return;
+    if (currentTab.type === "applications" && view === "mine") return;
+    setSelectionPurpose(null);
+    setIsMoveDialogOpen(false);
+    setSelectedIds([]);
+  }, [selectionPurpose, currentTab.type, view]);
+
   const onRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ["catalog"] });
   };
