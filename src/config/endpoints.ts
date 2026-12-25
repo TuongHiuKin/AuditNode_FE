@@ -16,6 +16,8 @@ export const API_ENDPOINTS = {
     MIGRATE: "/api/v1/infrastructure/apps/migrate",
     PURGE: (id: string) => `/api/v1/infrastructure/apps/${id}/purge`,
     EXPORT: "/api/v1/applications/export",
+    MOVE_PREVIEW: "/api/v1/applications/deployments/move/preview",
+    MOVE: "/api/v1/applications/deployments/move",
   },
   DATACENTERS: {
     BASE: "/api/v1/datacenters",

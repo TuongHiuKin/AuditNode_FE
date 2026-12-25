@@ -8,7 +8,7 @@ import { DeleteConfirmationModal } from "@/features/inventory/components/DeleteC
 import { useInventoryContext } from "@/app/pages/InventoryLayout";
 
 export function Inventory({ type }: { type: "servers" | "applications" }) {
-  const { selectedIds, onSelectRow, onSelectAll, isSelectionMode, selectedColumns, toggleColumn, toolbarEl, onOpenCreateDc, registerRowEditGuard } = useInventoryContext();
+  const { selectedIds, onSelectRow, onSelectAll, isSelectionMode, selectionPurpose, selectedColumns, toggleColumn, toolbarEl, onOpenCreateDc, registerRowEditGuard } = useInventoryContext();
   const [filterId, setFilterId] = useState<string | undefined>(undefined);
 
   // Edit State
@@ -81,6 +81,7 @@ export function Inventory({ type }: { type: "servers" | "applications" }) {
               onSelectRow={onSelectRow}
               onSelectAll={onSelectAll}
               isSelectionMode={isSelectionMode}
+              selectionPurpose={selectionPurpose}
               selectedColumns={selectedColumns}
               toggleColumn={toggleColumn}
               toolbarEl={toolbarEl}
