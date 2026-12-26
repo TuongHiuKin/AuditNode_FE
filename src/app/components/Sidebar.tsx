@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Server, Network, Workflow, Activity, ChevronsLeft, ChevronsRight, LogOut, Users, Cloud, X } from "lucide-react";
+import { Server, Network, Workflow, Activity, ChevronsLeft, ChevronsRight, LogOut, Users, Cloud, ScrollText, X } from "lucide-react";
 import { useRBAC } from "@/shared/auth/useRBAC";
 import { useAuth } from "@/shared/auth/AuthContext";
 import { startPagePath } from "@/shared/auth/startPage";
@@ -25,7 +25,10 @@ const infrastructureSection = {
 
 const administrationSection = {
   group: "Administration",
-  items: [{ name: "Users", path: "/admin/users", icon: Users }],
+  items: [
+    { name: "Users", path: "/admin/users", icon: Users },
+    { name: "Audit log", path: "/admin/audit-log", icon: ScrollText },
+  ],
 };
 
 const administrationNavGroups = [administrationSection, infrastructureSection];
