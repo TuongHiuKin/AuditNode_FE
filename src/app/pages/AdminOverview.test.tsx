@@ -266,7 +266,7 @@ describe("the Overview page", () => {
       ).toBeVisible();
     }
 
-    expectFigure("users total", /total/i, 12);
+    await waitFor(() => expectFigure("users total", /total/i, 12));
     expectFigure("users administrators", /admin/i, 3);
     expectFigure("users locked", /locked/i, 2);
 
@@ -298,7 +298,7 @@ describe("the Overview page", () => {
 
     await waitFor(() => expect(fake.state.overviewRequests).toBe(1));
 
-    expectFigure("users total zero", /total/i, 0);
+    await waitFor(() => expectFigure("users total zero", /total/i, 0));
     expectFigure("users administrators zero", /admin/i, 0);
     expectFigure("users locked zero", /locked/i, 0);
     expectFigure("catalog datacenters zero", /datacenter/i, 0);
@@ -322,6 +322,7 @@ describe("the Overview page", () => {
   it("links the user figure to the Users page", async () => {
     await openOverview();
 
+    await waitFor(() => expectFigure("users total", /total/i, 12));
     const total = figureText(/total/i, 12);
     expect(total, "the user figure is missing, so its link cannot be checked").not.toBeNull();
     const links = within(main())
@@ -366,7 +367,7 @@ describe("the Overview page", () => {
     await openOverview();
 
     expect(await screen.findByText("No changes recorded yet.")).toBeVisible();
-    expectFigure("users total beside the empty message", /total/i, 12);
+    await waitFor(() => expectFigure("users total beside the empty message", /total/i, 12));
     expect(within(main()).getByRole("link", { name: "View audit log" })).toHaveAttribute(
       "href",
       "/admin/audit-log",
@@ -398,7 +399,7 @@ describe("the two parts of the Overview page load and fail on their own", () => 
     fake.state.auditHold = true;
     await openOverview();
 
-    expectFigure("users total while the changes load", /total/i, 12);
+    await waitFor(() => expectFigure("users total while the changes load", /total/i, 12));
     await waitFor(() =>
       expect(
         within(main())
@@ -439,7 +440,7 @@ describe("the two parts of the Overview page load and fail on their own", () => 
         "the page shows no error text when the audit log request fails",
       ).toMatch(/unable to load/i),
     );
-    expectFigure("users total after the audit log failed", /total/i, 12);
+    await waitFor(() => expectFigure("users total after the audit log failed", /total/i, 12));
     expectFigure("catalog servers after the audit log failed", /\bservers?\b/i, 9);
     expect(
       within(main()).queryByText("Created as admin"),
@@ -463,7 +464,7 @@ describe("the refreshing of the Overview page", () => {
   it("asks again and shows the new figures when Refresh is pressed", async () => {
     await openOverview();
     await waitFor(() => expect(fake.state.overviewRequests).toBe(1));
-    expectFigure("users total before Refresh", /total/i, 12);
+    await waitFor(() => expectFigure("users total before Refresh", /total/i, 12));
 
     fake.state.overview = overview({
       users: { total: 31, administrators: 5, locked: 4 },
