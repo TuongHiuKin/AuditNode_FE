@@ -19,6 +19,7 @@ const AdminUsers = lazy(() => import("@/app/pages/AdminUsers").then((module) => 
 const ExternalServices = lazy(() => import("@/app/pages/ExternalServices").then((module) => ({ default: module.ExternalServices })));
 const AdminUserDetail = lazy(() => import("@/app/pages/AdminUserDetail").then((module) => ({ default: module.AdminUserDetail })));
 const AdminAuditLog = lazy(() => import("@/app/pages/AdminAuditLog").then((module) => ({ default: module.AdminAuditLog })));
+const AdminOverview = lazy(() => import("@/app/pages/AdminOverview").then((module) => ({ default: module.AdminOverview })));
 const PublicSharePage = lazy(() => import("@/features/public-share/PublicSharePage").then((module) => ({ default: module.PublicSharePage })));
 
 /**
@@ -67,6 +68,7 @@ export const router = createBrowserRouter([
       { path: "topology", element: lazyRoute(<Topology />) },
       { path: "dependency-manager", element: lazyRoute(<DependencyManager />) },
       { path: "external-services", element: lazyRoute(<ExternalServices />) },
+      { path: "admin/overview", element: <ProtectedRoute allowedRoles={["SystemAdmin"]}>{lazyRoute(<AdminOverview />)}</ProtectedRoute> },
       { path: "admin/users", element: <ProtectedRoute allowedRoles={["SystemAdmin"]}>{lazyRoute(<AdminUsers />)}</ProtectedRoute> },
       { path: "admin/users/:id", element: <ProtectedRoute allowedRoles={["SystemAdmin"]}>{lazyRoute(<AdminUserDetail />)}</ProtectedRoute> },
       { path: "admin/audit-log", element: <ProtectedRoute allowedRoles={["SystemAdmin"]}>{lazyRoute(<AdminAuditLog />)}</ProtectedRoute> },
