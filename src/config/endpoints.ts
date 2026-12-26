@@ -45,6 +45,7 @@ export const API_ENDPOINTS = {
     USER_ROLES: (id: string) => `/api/v1/admin/users/${id}/roles`,
     USER_CATALOG: (id: string) => `/api/v1/admin/users/${id}/catalog`,
     USER_GRANTS: (id: string) => `/api/v1/admin/users/${id}/grants`,
+    AUDIT_LOG: "/api/v1/admin/audit-log",
   },
   PROBE_STATUS: {
     BASE: "/api/v1/probe-status",
