@@ -96,7 +96,8 @@ export function AdminOverview() {
   const { setHeader } = useHeader();
   const overview = useAdminOverview();
   const changes = useRecentChanges();
-  const figures = overview.data;
+  // A failed request shows its error alone: old figures and their time never sit beside the error.
+  const figures = overview.isError ? undefined : overview.data;
   const entries: AuditLogEntry[] = changes.data ?? [];
 
   // The breadcrumb is part of the page's first paint, so it is set before the browser paints.
@@ -164,19 +165,22 @@ export function AdminOverview() {
           <p className="mt-3 text-sm text-muted-foreground">No changes recorded yet.</p>
         ) : (
           <ul className="mt-3 flex min-w-0 flex-col gap-2">
-            {entries.map((entry) => (
-              <li key={entry.id} className="min-w-0 rounded-lg border border-border bg-surface p-3">
-                <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-foreground">
-                  <span className="font-semibold">{name(entry.actorUsername)}</span>
-                  <span>{auditActionWords(entry.action)}</span>
-                  <span className="text-muted-foreground">{name(entry.targetUsername)}</span>
-                </p>
-                <p className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-                  <span>{auditDetailsSentence(entry.action, entry.details)}</span>
-                  <time dateTime={entry.at}>{formatLocalTime(entry.at)}</time>
-                </p>
-              </li>
-            ))}
+            {entries.map((entry) => {
+              const details = auditDetailsSentence(entry.action, entry.details);
+              return (
+                <li key={entry.id} className="min-w-0 rounded-lg border border-border bg-surface p-3">
+                  <p className="flex min-w-0 flex-wrap items-baseline gap-x-2 text-sm text-foreground">
+                    <span className="font-semibold">{name(entry.actorUsername)}</span>
+                    <span>{auditActionWords(entry.action)}</span>
+                    <span className="text-muted-foreground">{name(entry.targetUsername)}</span>
+                  </p>
+                  <p className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
+                    {details !== NO_DETAILS && <span>{details}</span>}
+                    <time dateTime={entry.at}>{formatLocalTime(entry.at)}</time>
+                  </p>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>
