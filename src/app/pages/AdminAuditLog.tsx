@@ -9,22 +9,9 @@ import {
   auditActionWords,
   auditDetailsSentence,
 } from "@/features/admin-users/auditLogText";
+import { formatLocalTime } from "@/features/admin-users/auditLogTime";
 
 const PAGE_SIZE = 25;
-
-/** Local time of the browser, with the date and the seconds. */
-function formatLocalTime(value: string): string {
-  const at = new Date(value);
-  if (Number.isNaN(at.getTime())) return value;
-  return at.toLocaleString(undefined, {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
 
 function name(value: string | null): string {
   return value && value !== "" ? value : NO_DETAILS;
@@ -120,7 +107,7 @@ export function AdminAuditLog() {
         <p className="text-sm text-muted-foreground">{emptyMessage}</p>
       ) : (
         <div tabIndex={0} className="w-full min-w-0 shrink-0 overflow-x-auto rounded-xl border border-border">
-          <table className="w-full min-w-[44rem] table-fixed border-collapse text-left text-sm">
+          <table className="w-full min-w-[56rem] table-fixed border-collapse text-left text-sm">
             <thead className="bg-panel text-xs uppercase text-muted-foreground">
               <tr>
                 <th scope="col" className="w-[11rem] p-3">Time</th>
