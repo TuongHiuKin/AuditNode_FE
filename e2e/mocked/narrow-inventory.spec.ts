@@ -4,7 +4,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
  * On a narrow screen every control of the inventory page and of the page header stays usable:
  * at 390x844 the tabs, the action buttons, the search field and the filter dropdowns all sit
  * inside the viewport width without covering each other, the Export menu opens on screen and
- * the export selection bar keeps Cancel and "Export Now" on screen. At 768x1024 and 900x1024
+ * the export selection bar keeps Cancel, "Export Now" and "Export all matching rows" on screen. At 768x1024 and 900x1024
  * the header - one of the widest control groups being "Shared with me" - never loses a control
  * or the breadcrumb behind the clipped edge of `main`. At 1440x900 the page is unchanged: a
  * 64 px header row and one row each for the inventory actions and the filter toolbar.
@@ -380,7 +380,7 @@ test.describe("Inventory export controls at phone width", () => {
     expect(offScreen, `Export menu items that leave the ${PHONE.width}x${PHONE.height} screen`).toEqual([]);
   });
 
-  test("the export selection bar keeps Cancel and Export Now inside the 390 px screen", async ({
+  test("the export selection bar keeps Cancel, Export Now and Export all matching rows inside the 390 px screen", async ({
     page,
   }) => {
     await openCase(page, SERVERS, "mine", PHONE);
@@ -392,6 +392,7 @@ test.describe("Inventory export controls at phone width", () => {
     const boxes = await boxesOf([
       { name: "Cancel", locator: main.getByRole("button", { name: "Cancel", exact: true }) },
       { name: "Export Now", locator: main.getByRole("button", { name: "Export Now", exact: true }) },
+      { name: "Export all matching rows", locator: main.getByRole("button", { name: "Export all matching rows", exact: true }) },
     ]);
     const offScreen = boxes.flatMap(({ name, box }) => leavesScreen(name, box, PHONE));
     expect(offScreen, `selection bar buttons that leave the ${PHONE.width}x${PHONE.height} screen`).toEqual([]);
