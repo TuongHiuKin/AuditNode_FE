@@ -17,6 +17,11 @@ import { getErrorMessage } from "@/shared/utils/errorUtils";
 import { ROW_SWITCH_NOTICE, useRowEdit, type RowEditor, type RowSubmit } from "@/shared/hooks/useRowEdit";
 import { ApplicationService } from "@/services/applicationService";
 import {
+  filterApplicationRows,
+  type ApplicationTableFilters,
+  type InventoryTableFilters,
+} from "@/features/inventory/inventoryFilters";
+import {
   ACTIONS_COLUMN,
   APP_GONE_NOTICE,
   CELL_FIELD,
@@ -70,6 +75,7 @@ export function AppTable({
   toggleColumn = () => {},
   toolbarEl = null,
   onRegisterRowEditGuard,
+  onRegisterTableFilters,
 }: {
   onEditClick: (id: string, type: "SERVER" | "APP") => void;
   onDeleteClick: (id: string, name: string) => void;
@@ -87,6 +93,8 @@ export function AppTable({
   toolbarEl?: HTMLDivElement | null;
   /** Tells the page whether a tab click would drop a changed row; returns true to hold it back. */
   onRegisterRowEditGuard?: (guard: (() => boolean) | null) => void;
+  /** Tells the page the browser filters this table shows, so "Export all matching rows" keeps them. */
+  onRegisterTableFilters?: (filters: InventoryTableFilters | null) => void;
 }) {
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState("");
@@ -191,23 +199,18 @@ export function AppTable({
     void fetchNextPage();
   };
 
-  const filteredApps = useMemo(() => {
-    if (filterId) {
-      return apps.filter((app: AppRow) => app.id === filterId);
-    }
-    return apps.filter((app: AppRow) => {
-      const matchesRisk = riskFilter === "All" ||
-        app.risk?.toLowerCase() === riskFilter.toLowerCase();
+  const filteredApps = useMemo(
+    () => filterApplicationRows(apps, { searchQuery, riskFilter, filterId }),
+    [apps, searchQuery, riskFilter, filterId],
+  );
 
-      const matchesSearch = !searchQuery ||
-        app.appName?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        app.appCode?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        app.ownerTeam?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        app.risk?.toLowerCase().includes(searchQuery.toLowerCase());
-
-      return matchesRisk && matchesSearch;
-    });
-  }, [apps, searchQuery, riskFilter, filterId]);
+  // "Export all matching rows" keeps the rows this table shows, so the page reads these filters.
+  useEffect(() => {
+    if (!onRegisterTableFilters) return;
+    const filters: ApplicationTableFilters = { searchQuery, riskFilter, filterId };
+    onRegisterTableFilters({ type: "applications", filters });
+    return () => onRegisterTableFilters(null);
+  }, [onRegisterTableFilters, searchQuery, riskFilter, filterId]);
 
   const allIdsOnPage = useMemo(() => filteredApps.map((app: AppRow) => app.id!).filter(Boolean), [filteredApps]);
   /** The move purpose leaves out the rows the user may not edit; an export may take every row. */
