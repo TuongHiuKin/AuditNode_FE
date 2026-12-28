@@ -10,6 +10,8 @@ export interface CatalogPageRequest {
   limit?: number;
   ownerUserId?: string | null;
   labelIds?: string[];
+  /** Stops the request in flight when a multi-page run is cancelled. */
+  signal?: AbortSignal;
 }
 
 export type CatalogResourceType<T extends CatalogResource> =
@@ -51,6 +53,7 @@ export async function fetchCatalogPage<T extends CatalogResource>(resource: T, r
     paramsSerializer: serializeCatalogParams,
     catalogRequest: true,
     catalogView: request.view,
+    signal: request.signal,
   });
   if (Array.isArray(response.data)) {
     return { items: response.data, nextCursor: null, hasNextPage: false };

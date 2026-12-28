@@ -18,6 +18,12 @@ import { ENV_OPTIONS } from "@/shared/catalog/environments";
 import { ROW_SWITCH_NOTICE, useRowEdit, type RowEditor, type RowSubmit } from "@/shared/hooks/useRowEdit";
 import { ServerService } from "@/services/serverService";
 import {
+  UNASSIGNED_DATACENTER_ID,
+  filterServerRows,
+  type InventoryTableFilters,
+  type ServerTableFilters,
+} from "@/features/inventory/inventoryFilters";
+import {
   ACTIONS_COLUMN,
   CELL_FIELD,
   ROW_ACTION_BUTTON,
@@ -33,7 +39,6 @@ type ServerDraft = Record<"hostname" | "osType" | "environment" | "status", stri
 
 const SERVER_STATUSES = ["Active", "Inactive", "Maintenance"];
 const SERVER_ENVIRONMENTS = ENV_OPTIONS.filter((value) => value !== "All");
-const UNASSIGNED_DATACENTER_ID = "00000000-0000-0000-0000-000000000000";
 
 function toServerDraft(server: ServerRow): ServerDraft {
   return {
@@ -81,6 +86,7 @@ export function ServerTable({
   toolbarEl = null,
   onOpenCreateDc = () => { },
   onRegisterRowEditGuard,
+  onRegisterTableFilters,
 }: {
   onEditClick: (id: string, type: "SERVER" | "APP") => void;
   onDeleteClick: (id: string, name: string) => void;
@@ -97,6 +103,8 @@ export function ServerTable({
   onOpenCreateDc?: () => void;
   /** Tells the page whether a tab click would drop a changed row; returns true to hold it back. */
   onRegisterRowEditGuard?: (guard: (() => boolean) | null) => void;
+  /** Tells the page the browser filters this table shows, so "Export all matching rows" keeps them. */
+  onRegisterTableFilters?: (filters: InventoryTableFilters | null) => void;
 }) {
   const [expandedRows, setExpandedRows] = useState<Record<string, boolean>>({});
   const [searchQuery, setSearchQuery] = useState("");
@@ -226,27 +234,18 @@ export function ServerTable({
     { value: "00000000-0000-0000-0000-000000000000", label: "Unassigned" }
   ];
 
-  const filteredServers = useMemo(() => {
-    if (filterId) {
-      return servers.filter((s: ServerRow) => s.id === filterId);
-    }
-    return servers.filter((s: ServerRow) => {
-      const matchesEnv = envFilter === "All" ||
-        s.environment?.toLowerCase() === envFilter.toLowerCase();
+  const filteredServers = useMemo(
+    () => filterServerRows(servers, { searchQuery, envFilter, datacenterFilter, filterId }),
+    [servers, searchQuery, envFilter, datacenterFilter, filterId],
+  );
 
-      const matchesSearch = !searchQuery ||
-        s.hostname?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.ipAddress?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.osType?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        s.environment?.toLowerCase().includes(searchQuery.toLowerCase());
-
-      const matchesDatacenter = datacenterFilter === "ALL" || !datacenterFilter ||
-        (datacenterFilter === "00000000-0000-0000-0000-000000000000" && (!s.datacenterId || s.datacenterId === "00000000-0000-0000-0000-000000000000")) ||
-        s.datacenterId === datacenterFilter;
-
-      return matchesEnv && matchesDatacenter && matchesSearch;
-    });
-  }, [servers, searchQuery, envFilter, datacenterFilter, filterId]);
+  // "Export all matching rows" keeps the rows this table shows, so the page reads these filters.
+  useEffect(() => {
+    if (!onRegisterTableFilters) return;
+    const filters: ServerTableFilters = { searchQuery, envFilter, datacenterFilter, filterId };
+    onRegisterTableFilters({ type: "servers", filters });
+    return () => onRegisterTableFilters(null);
+  }, [onRegisterTableFilters, searchQuery, envFilter, datacenterFilter, filterId]);
 
   const allIdsOnPage = useMemo(() => filteredServers.map(s => s.id!).filter(Boolean), [filteredServers]);
   const isAllSelected = allIdsOnPage.length > 0 && allIdsOnPage.every(id => selectedIds.includes(id));

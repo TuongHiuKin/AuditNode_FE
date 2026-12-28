@@ -17,6 +17,13 @@ import {
   type ServerExportRecord,
 } from "@/shared/utils/inventoryExport";
 import { getErrorMessage } from "@/shared/utils/errorUtils";
+import type { CatalogApplication, CatalogServer } from "@/shared/catalog/types";
+import {
+  filterApplicationRows,
+  filterServerRows,
+  type InventoryTableFilters,
+} from "@/features/inventory/inventoryFilters";
+import { fetchAllCatalogRows } from "@/features/inventory/exportAllRows";
 
 import { RegisterModal } from "@/features/inventory/components/RegisterModal";
 import { CreateDatacenterModal } from "@/features/inventory/components/CreateDatacenterModal";
@@ -43,6 +50,8 @@ type InventoryOutletContext = {
   onOpenCreateDc: () => void;
   /** The open table tells the tab bar when a tab click would drop a changed row. */
   registerRowEditGuard: (guard: (() => boolean) | null) => void;
+  /** The open table tells the page the browser filters it shows, for "Export all matching rows". */
+  registerTableFilters: (filters: InventoryTableFilters | null) => void;
 };
 
 export function useInventoryContext() {
@@ -85,6 +94,8 @@ const APP_COLUMNS: ColumnOption[] = [
 export function InventoryLayout() {
   const { setHeader } = useHeader();
   const { view, filters } = useCatalogAccess();
+  const labelIds = filters.labelIds ?? [];
+  const ownerFilter = filters.ownerUserId ?? null;
   const labelFilterKey = (filters.labelIds ?? []).join(",");
   const canEditInventory = view === "mine";
   const canImport = view === "mine";
@@ -100,6 +111,13 @@ export function InventoryLayout() {
   const [isMoveDialogOpen, setIsMoveDialogOpen] = useState(false);
   const isSelectionMode = selectionPurpose !== null;
   const [isExporting, setIsExporting] = useState(false);
+  const [isExportingAll, setIsExportingAll] = useState(false);
+  /** The running "Export all matching rows" walk; aborting it stops the run and its request. */
+  const exportAllRun = useRef<AbortController | null>(null);
+  const tableFiltersRef = useRef<InventoryTableFilters | null>(null);
+  const registerTableFilters = useCallback((tableFilters: InventoryTableFilters | null) => {
+    tableFiltersRef.current = tableFilters;
+  }, []);
   const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null);
   
   // Row Selection State
@@ -187,6 +205,10 @@ export function InventoryLayout() {
   };
 
   const disableSelectionMode = () => {
+    // Cancel also stops a running "Export all matching rows" walk; a stopped run writes no file.
+    exportAllRun.current?.abort();
+    exportAllRun.current = null;
+    setIsExportingAll(false);
     setSelectionPurpose(null);
     setSelectedIds([]);
   };
@@ -205,6 +227,14 @@ export function InventoryLayout() {
     setSelectedIds([]);
     void queryClient.invalidateQueries({ queryKey: ["catalog"] });
     void queryClient.invalidateQueries({ queryKey: ["catalog-graph"] });
+  };
+
+  const exportBaseFileName = (type: "servers" | "applications") => {
+    const date = new Date().toISOString().split("T")[0];
+    const catalogName = (view === "mine" ? "My_Catalog" : "Shared_Catalog")
+      .replace(/[^a-zA-Z0-9_-]+/g, "_");
+    const typeLabel = type === "servers" ? "Servers" : "Applications";
+    return `${catalogName}_${typeLabel}_AuditExport_${date}`;
   };
 
   const handleExportNow = async () => {
@@ -236,11 +266,7 @@ export function InventoryLayout() {
       const exportData = selectExportColumns(requestedRows, columns, selectedColumns);
 
       // Step 5: File Generation
-      const date = new Date().toISOString().split("T")[0];
-      const catalogName = (view === "mine" ? "My_Catalog" : "Shared_Catalog")
-        .replace(/[^a-zA-Z0-9_-]+/g, "_");
-      const typeLabel = currentTab.type === "servers" ? "Servers" : "Applications";
-      const baseFileName = `${catalogName}_${typeLabel}_AuditExport_${date}`;
+      const baseFileName = exportBaseFileName(currentTab.type);
       
       if (exportFormat === "excel") {
         await exportToExcel(exportData, baseFileName);
@@ -259,6 +285,87 @@ export function InventoryLayout() {
       setIsExporting(false);
     }
   };
+
+  /**
+   * "Export all matching rows": walk every page of the list route with the catalog filters, keep
+   * the rows the table's browser filters keep, and write them through the export mappers.
+   */
+  const handleExportAll = async () => {
+    if (isExporting || isExportingAll) return;
+    if (selectedColumns.length === 0) {
+      toast.error("Please select at least one column to export.");
+      return;
+    }
+
+    const controller = new AbortController();
+    exportAllRun.current = controller;
+    setIsExportingAll(true);
+    const resource = currentTab.type;
+    const columnOptions = columns;
+    const format = exportFormat;
+
+    try {
+      const rows = await fetchAllCatalogRows(resource, {
+        view,
+        ownerUserId: ownerFilter,
+        labelIds,
+        signal: controller.signal,
+      });
+      if (controller.signal.aborted) return;
+
+      const tableFilters = tableFiltersRef.current;
+      let visibleRows: (CatalogServer | CatalogApplication)[] = rows;
+      if (tableFilters?.type === "servers") {
+        visibleRows = filterServerRows(rows as CatalogServer[], tableFilters.filters);
+      } else if (tableFilters?.type === "applications") {
+        visibleRows = filterApplicationRows(rows as CatalogApplication[], tableFilters.filters);
+      }
+      if (visibleRows.length === 0) {
+        toast.error("No matching rows to export for the current filters.");
+        return;
+      }
+
+      const mappedRows = resource === "servers"
+        ? mapServerExportRows(visibleRows as unknown as ServerExportRecord[])
+        : mapApplicationExportRows(visibleRows as ApplicationResponse[]);
+      const exportData = selectExportColumns(mappedRows, columnOptions, selectedColumns);
+
+      // A run stopped while the rows were being prepared writes no file.
+      if (controller.signal.aborted) return;
+      const baseFileName = exportBaseFileName(resource);
+      if (format === "excel") {
+        await exportToExcel(exportData, baseFileName);
+      } else {
+        await exportToCSV(exportData, baseFileName);
+      }
+
+      toast.success(`${format.toUpperCase()} export generated successfully!`);
+      // Export mode ends the same way it does after "Export Now".
+      disableSelectionMode();
+    } catch (err: unknown) {
+      if (controller.signal.aborted) return;
+      console.error("[Export Error]", err);
+      toast.error(getErrorMessage(err, "Failed to generate export file."));
+    } finally {
+      if (exportAllRun.current === controller) {
+        exportAllRun.current = null;
+        setIsExportingAll(false);
+      }
+    }
+  };
+
+  // A running "Export all matching rows" walk belongs to the tab, view and filters it started
+  // under: a changed filter, another tab or leaving the page stops it without a file.
+  useEffect(() => {
+    if (!exportAllRun.current) return;
+    exportAllRun.current.abort();
+    exportAllRun.current = null;
+    setIsExportingAll(false);
+  }, [location.pathname, currentTab.type, view, ownerFilter, labelFilterKey]);
+
+  useEffect(() => () => {
+    exportAllRun.current?.abort();
+  }, []);
 
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-background font-body p-3 md:p-6 pb-0 gap-3 md:gap-4">
@@ -308,8 +415,16 @@ export function InventoryLayout() {
                   Cancel
                 </button>
                 <button
+                  type="button"
+                  onClick={() => void handleExportAll()}
+                  disabled={isExporting || isExportingAll}
+                  className="px-4 h-[34px] rounded-lg border border-border bg-surface text-sm font-semibold text-foreground hover:bg-surface-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {isExportingAll ? "Exporting..." : "Export all matching rows"}
+                </button>
+                <button
                   onClick={handleExportNow}
-                  disabled={selectedIds.length === 0 || isExporting}
+                  disabled={selectedIds.length === 0 || isExporting || isExportingAll}
                   className="flex items-center gap-2 bg-primary hover:bg-primary/90 text-primary-foreground px-5 py-2 rounded-lg text-sm font-bold transition-all shadow-[0_0_20px_oklch(0.62_0.22_25/0.2)] disabled:opacity-50 disabled:shadow-none min-w-[140px] justify-center"
                 >
                   {isExporting ? (
@@ -468,6 +583,7 @@ export function InventoryLayout() {
             toolbarEl,
             onOpenCreateDc: () => setIsCreateDcOpen(true),
             registerRowEditGuard,
+            registerTableFilters,
           }} />
         </div>
       </div>
