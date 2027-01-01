@@ -23,7 +23,7 @@
  */
 
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -391,58 +391,85 @@ function composeDependsOn(config, name) {
   return [];
 }
 
+function findServiceByName(services, name) {
+  if (services.has(name)) return services.get(name);
+  const lower = String(name).toLowerCase();
+  for (const service of services.values()) {
+    if (service.name.toLowerCase() === lower) return service;
+  }
+  return null;
+}
+
+/** Stops with the field name when a dependency correction names a part that is not in the scan. */
+function validateDependencies(services, scanConfig) {
+  if (!scanConfig?.dependencies) return null;
+  for (let index = 0; index < scanConfig.dependencies.length; index += 1) {
+    const dep = scanConfig.dependencies[index];
+    if (!findServiceByName(services, dep.from)) {
+      return `${SCAN_CONFIG_FILE}: dependencies[${index}].from names a part that is not in the scan (${dep.from}).`;
+    }
+    if (!findServiceByName(services, dep.to)) {
+      return `${SCAN_CONFIG_FILE}: dependencies[${index}].to names a part that is not in the scan (${dep.to}).`;
+    }
+  }
+  return null;
+}
+
 /** Resolves each service's `dependsOn` list; notes explain every skipped or guessed entry. */
 function buildDependsOn(services, composeConfig, scanConfig, notes) {
   const dependsOn = new Map();
-  const findService = (name) => {
-    if (services.has(name)) return services.get(name);
-    const lower = name.toLowerCase();
-    for (const service of services.values()) {
-      if (service.name.toLowerCase() === lower) return service;
-    }
-    return null;
-  };
+  const corrections = scanConfig?.dependencies ?? null;
   for (const service of services.values()) {
-    if (service.configured) {
-      dependsOn.set(
-        service.name,
-        (service.configuredDependsOn ?? []).map((dep) => ({ service: dep.service, port: dep.port })),
-      );
-      continue;
-    }
-    if (scanConfig?.dependencies) {
-      dependsOn.set(
-        service.name,
-        scanConfig.dependencies.filter((dep) => dep.from === service.name).map((dep) => ({ service: dep.to, port: dep.port })),
-      );
-      continue;
-    }
-    const entries = [];
-    for (const targetName of composeDependsOn(composeConfig, service.name)) {
-      const target = findService(targetName);
-      if (!target) {
-        notes.push(
-          `Note: ${service.name} depends on ${targetName}, which is not in the scan; the dependency is not sent. Correct it in ${SCAN_CONFIG_FILE} if needed.`,
-        );
-        continue;
+    const matching = corrections
+      ? corrections.filter((dep) => dep.from.toLowerCase() === service.name.toLowerCase())
+      : [];
+    let entries = [];
+    if (matching.length > 0) {
+      for (const dep of matching) {
+        const target = findServiceByName(services, dep.to);
+        const targetName = target ? target.name : dep.to;
+        if (target && target.portList.length === 0) {
+          notes.push(
+            `Note: ${service.name} depends on ${targetName}, which has no published port; the dependency is not sent. Correct it in ${SCAN_CONFIG_FILE} if needed.`,
+          );
+          continue;
+        }
+        if (!entries.some((entry) => entry.service === targetName && entry.port === dep.port)) {
+          entries.push({ service: targetName, port: dep.port });
+        }
       }
-      if (target.portList.length === 0) {
-        notes.push(
-          `Note: ${service.name} depends on ${targetName}, which has no published port; the dependency is not sent. Correct it in ${SCAN_CONFIG_FILE} if needed.`,
-        );
-        continue;
-      }
-      const port = target.portList[0].number;
-      if (target.portList.length > 1) {
-        notes.push(
-          `Note: ${service.name} depends on ${targetName}; the lowest published port ${port} is used. Correct it in ${SCAN_CONFIG_FILE} if needed.`,
-        );
-      }
-      if (!entries.some((entry) => entry.service === target.name && entry.port === port)) {
-        entries.push({ service: target.name, port });
+    } else if (service.configured) {
+      entries = (service.configuredDependsOn ?? []).map((dep) => ({ service: dep.service, port: dep.port }));
+    } else if (!corrections) {
+      for (const targetName of composeDependsOn(composeConfig, service.name)) {
+        const target = findServiceByName(services, targetName);
+        if (!target) {
+          notes.push(
+            `Note: ${service.name} depends on ${targetName}, which is not in the scan; the dependency is not sent. Correct it in ${SCAN_CONFIG_FILE} if needed.`,
+          );
+          continue;
+        }
+        if (target.portList.length === 0) {
+          notes.push(
+            `Note: ${service.name} depends on ${targetName}, which has no published port; the dependency is not sent. Correct it in ${SCAN_CONFIG_FILE} if needed.`,
+          );
+          continue;
+        }
+        const port = target.portList[0].number;
+        if (target.portList.length > 1) {
+          notes.push(
+            `Note: ${service.name} depends on ${targetName}; the lowest published port ${port} is used. Correct it in ${SCAN_CONFIG_FILE} if needed.`,
+          );
+        }
+        if (!entries.some((entry) => entry.service === target.name && entry.port === port)) {
+          entries.push({ service: target.name, port });
+        }
       }
     }
     dependsOn.set(service.name, entries);
+    if (service.portList.length === 0 && entries.length > 0) {
+      notes.push(`Note: ${service.name} has no published port; its dependencies are not sent.`);
+    }
   }
   return dependsOn;
 }
@@ -583,49 +610,71 @@ function formatDuration(ms) {
   return ms >= 1000 ? `${Math.round(ms / 100) / 10} s` : `${ms} ms`;
 }
 
-/** One POST with a JSON body: no redirects, a time limit, and a single-line failure text. */
+const CERTIFICATE_CODES =
+  /^(ERR_TLS_|ERR_SSL_|CERT_|DEPTH_ZERO_|SELF_SIGNED_|UNABLE_TO_VERIFY_|UNABLE_TO_GET_ISSUER_|HOSTNAME_MISMATCH)/i;
+
+function certificateCodeOf(error) {
+  const cause = error?.cause;
+  const candidates = [cause?.code, cause?.errors?.[0]?.code, error?.code];
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && CERTIFICATE_CODES.test(candidate)) return candidate;
+  }
+  return null;
+}
+
+/** One POST with a JSON body: no redirects, a time limit that covers the body, one failure text. */
 async function httpJson(io, url, options = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), io.timeoutMs);
-  let response;
+  const timedOut = (error) =>
+    controller.signal.aborted || error?.name === "AbortError" || error?.name === "TimeoutError";
+  const timeoutLine = () => `The request to ${originOf(url)} timed out after ${formatDuration(io.timeoutMs)}.`;
   try {
-    response = await io.fetch(url, {
-      method: options.method ?? "POST",
-      headers: {
-        accept: "application/json",
-        ...(options.body === undefined ? {} : { "content-type": "application/json" }),
-        ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
-      },
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      redirect: "error",
-      signal: controller.signal,
-    });
-  } catch (error) {
-    if (controller.signal.aborted || error?.name === "AbortError" || error?.name === "TimeoutError") {
-      return { error: `The request to ${originOf(url)} timed out after ${formatDuration(io.timeoutMs)}.` };
+    let response;
+    try {
+      response = await io.fetch(url, {
+        method: options.method ?? "POST",
+        headers: {
+          accept: "application/json",
+          ...(options.body === undefined ? {} : { "content-type": "application/json" }),
+          ...(options.token ? { authorization: `Bearer ${options.token}` } : {}),
+        },
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        redirect: "error",
+        signal: controller.signal,
+      });
+    } catch (error) {
+      if (timedOut(error)) return { error: timeoutLine() };
+      const certificateCode = certificateCodeOf(error);
+      if (certificateCode) {
+        return {
+          error: `The certificate of ${originOf(url)} is not trusted (${certificateCode}); add the development certificate with NODE_EXTRA_CA_CERTS=<pem file> or run node --use-system-ca.`,
+        };
+      }
+      if (/redirect/i.test(`${String(error?.message ?? "")} ${String(error?.cause?.message ?? "")}`)) {
+        return { error: `The API answered with a redirect for ${originOf(url)}; pass the final address with --url.` };
+      }
+      return { error: `Cannot reach the AuditNode API at ${originOf(url)}. Check --url and that the API is running.` };
     }
-    if (/redirect/i.test(String(error?.message ?? ""))) {
-      return { error: `The API answered with a redirect for ${originOf(url)}; pass the final address with --url.` };
+    let text;
+    try {
+      text = await response.text();
+    } catch (error) {
+      if (timedOut(error)) return { error: timeoutLine() };
+      text = "";
     }
-    return { error: `Cannot reach the AuditNode API at ${originOf(url)}. Check --url and that the API is running.` };
+    let payload = null;
+    if (text) {
+      try {
+        payload = JSON.parse(text);
+      } catch {
+        payload = null;
+      }
+    }
+    return { status: response.status, payload };
   } finally {
     clearTimeout(timer);
   }
-  let text;
-  try {
-    text = await response.text();
-  } catch {
-    text = "";
-  }
-  let payload = null;
-  if (text) {
-    try {
-      payload = JSON.parse(text);
-    } catch {
-      payload = null;
-    }
-  }
-  return { status: response.status, payload };
 }
 
 function describeHttpFailure(status, payload, action) {
@@ -899,6 +948,11 @@ async function runScan(io, argv) {
     warn("Error: no running containers were found for this Compose project. Start it with docker compose up -d and try again.\n");
     return 1;
   }
+  const dependencyError = validateDependencies(services, scanConfig);
+  if (dependencyError) {
+    warn(`Error: ${dependencyError}\n`);
+    return 2;
+  }
   const dependsOn = buildDependsOn(services, compose.config, scanConfig, notes);
 
   const hostname = os.hostname();
@@ -1061,11 +1115,19 @@ export async function main(argv = [], deps = {}) {
   }
 }
 
+function realPath(value) {
+  try {
+    return realpathSync(value);
+  } catch {
+    return path.resolve(value);
+  }
+}
+
 function isEntryPoint() {
   const entry = process.argv[1];
   if (!entry) return false;
-  const invoked = path.resolve(entry);
-  const self = fileURLToPath(import.meta.url);
+  const invoked = realPath(entry);
+  const self = realPath(fileURLToPath(import.meta.url));
   return process.platform === "win32" ? invoked.toLowerCase() === self.toLowerCase() : invoked === self;
 }
 

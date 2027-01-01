@@ -77,6 +77,8 @@ Note: web depends on db, which has no published port; the dependency is not sent
 Warning: metrics port 19093 is published on 127.0.0.1 only; live status will not work from other machines.
 ```
 
+When the API uses the default `https://localhost:7126` with a development certificate, Node must trust that certificate. If it does not, the command prints one line naming the certificate problem and stops; trust the certificate with `NODE_EXTRA_CA_CERTS=<pem file>` or run Node with `node --use-system-ca`. The command never switches certificate checks off.
+
 ## Generated API contract
 
 `src/shared/api/v1-contract.ts` is generated from `contracts/openapi/auditnode-api-v1.json`. Its metadata pins the exact backend commit and SHA-256 checksum. Run `npm.cmd run sync-api:check` to verify the checksum, generate twice and fail if output is non-deterministic or differs from the checked-in contract. To update it, generate a new artifact from an exact reviewed backend commit, run `npm.cmd run sync-api:safe -- <artifact-path>`, and update both committed artifact and metadata in the same change. CI never fetches a live OpenAPI URL.
