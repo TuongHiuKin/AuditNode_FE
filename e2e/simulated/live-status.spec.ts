@@ -25,7 +25,6 @@ test("a stopped service turns its port and server status down within two interva
   const serverStatus = serverNode.locator("[aria-label^=\"Server status\"]").first();
   await expect(serverStatus).toContainText("UP", { timeout: 30_000 });
 
-  await serverNode.getByText(/^sim-api-/).first().click();
   const portDot = serverNode.getByRole("img", { name: /Port 8081 status/ }).first();
   await expect(portDot).toHaveAttribute("data-probe-status", "UP", { timeout: 30_000 });
 
