@@ -36,6 +36,49 @@ npm.cmd run sync-api:check
 
 CI uploads the Vitest JUnit report and command logs on every run. Docker image publication depends on the complete test, typecheck, pinned-contract and production-build gate.
 
+## Project scan command
+
+`scripts/project-scan/index.mjs` is a Node 24 command without extra dependencies. Run it in the folder of a Docker Compose project to see which part runs on which published port; with an AuditNode account it previews the scan and adds it after a `y`.
+
+```powershell
+node scripts/project-scan/index.mjs --url http://127.0.0.1:7126 --project shopdemo --dry-run
+```
+
+`--dry-run` prints the local table and calls no API. Without it the command signs in (username and password, or `AUDITNODE_TOKEN`), prints the preview with the state of every item (`new`, `unchanged`, `conflict`, `missing`) and saves only on `y`/`yes`. Every request goes to `--url` (default `https://localhost:7126`). `--host-ip` sets the server address; without it the command uses this machine's IPv4 address when exactly one real adapter fits, otherwise it lists the candidates and stops. A service without a published port is listed as `internal` and not sent. An optional `auditnode.scan.json` in the project adds parts that do not run in Docker and can correct the detected dependencies:
+
+```json
+{
+  "environment": "Staging",
+  "ownerTeam": "Platform",
+  "services": [
+    { "name": "worker", "ports": [{ "number": 5050, "protocol": "tcp" }], "dependsOn": [{ "service": "api", "port": 19000 }] }
+  ]
+}
+```
+
+Example run in a Compose project `shopdemo` with that file:
+
+```
+Project: shopdemo
+Server: ANKIN (192.168.1.11)
+Environment: Staging
+Owner team: Platform
+
+Part     Address       Port   State      Monitored
+-------  ------------  -----  ---------  ---------
+api      192.168.1.11  19000  published  yes
+db       192.168.1.11  -      internal   no
+metrics  192.168.1.11  19093  published  no
+web      192.168.1.11  18080  published  yes
+web      192.168.1.11  18443  published  yes
+worker   192.168.1.11  5050   published  yes
+
+Note: web depends on db, which has no published port; the dependency is not sent. Correct it in auditnode.scan.json if needed.
+Warning: metrics port 19093 is published on 127.0.0.1 only; live status will not work from other machines.
+```
+
+When the API uses the default `https://localhost:7126` with a development certificate, Node must trust that certificate. If it does not, the command prints one line naming the certificate problem and stops; trust the certificate with `NODE_EXTRA_CA_CERTS=<pem file>` or run Node with `node --use-system-ca`. The command never switches certificate checks off.
+
 ## Generated API contract
 
 `src/shared/api/v1-contract.ts` is generated from `contracts/openapi/auditnode-api-v1.json`. Its metadata pins the exact backend commit and SHA-256 checksum. Run `npm.cmd run sync-api:check` to verify the checksum, generate twice and fail if output is non-deterministic or differs from the checked-in contract. To update it, generate a new artifact from an exact reviewed backend commit, run `npm.cmd run sync-api:safe -- <artifact-path>`, and update both committed artifact and metadata in the same change. CI never fetches a live OpenAPI URL.
