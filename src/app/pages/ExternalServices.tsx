@@ -287,7 +287,7 @@ function ServiceRowEditor({ service, draft, saving, message, onChange, onCancel,
   const fieldId = (field: string) => `row-${service.id}-${field}`;
   return (
     <tr className="border-b border-border/50 bg-panel/40 align-top" onKeyDown={onKeyDown}>
-      <td className="py-2 pr-2">
+      <td className="px-4 py-3">
         <label htmlFor={fieldId("name")} className="sr-only">Name of {service.name}</label>
         <input
           id={fieldId("name")}
@@ -297,7 +297,7 @@ function ServiceRowEditor({ service, draft, saving, message, onChange, onCancel,
           className={CELL_FIELD}
         />
       </td>
-      <td className="py-2 pr-2">
+      <td className="px-4 py-3">
         <label htmlFor={fieldId("kind")} className="sr-only">Type of {service.name}</label>
         <select
           id={fieldId("kind")}
@@ -311,7 +311,7 @@ function ServiceRowEditor({ service, draft, saving, message, onChange, onCancel,
           ))}
         </select>
       </td>
-      <td className="py-2 pr-2">
+      <td className="px-4 py-3">
         <div className="flex gap-1">
           <div className="min-w-0 flex-1">
             <label htmlFor={fieldId("endpoint")} className="sr-only">Endpoint of {service.name}</label>
@@ -348,7 +348,7 @@ function ServiceRowEditor({ service, draft, saving, message, onChange, onCancel,
           </div>
         </div>
       </td>
-      <td className="py-2 pr-2">
+      <td className="px-4 py-3">
         <label htmlFor={fieldId("provider")} className="sr-only">Provider of {service.name}</label>
         <input
           id={fieldId("provider")}
@@ -358,7 +358,7 @@ function ServiceRowEditor({ service, draft, saving, message, onChange, onCancel,
           className={CELL_FIELD}
         />
       </td>
-      <td className="py-2 pr-2">
+      <td className="px-4 py-3">
         <label htmlFor={fieldId("environment")} className="sr-only">Environment of {service.name}</label>
         <select
           id={fieldId("environment")}
@@ -372,8 +372,8 @@ function ServiceRowEditor({ service, draft, saving, message, onChange, onCancel,
           ))}
         </select>
       </td>
-      <td className="pb-2 pr-4 pt-[0.8125rem] whitespace-nowrap text-muted-foreground">{service.dependentApplicationCount} app(s)</td>
-      <td className="py-2">
+      <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{service.dependentApplicationCount} app(s)</td>
+      <td className="px-4 py-3">
         <div className="flex flex-col items-end gap-1">
           {message && <p role="alert" className="text-right text-xs text-destructive">{message}</p>}
           <div className="flex justify-end gap-2">
@@ -417,6 +417,8 @@ export function ExternalServices() {
   const [notice, setNotice] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const hadDialogOpen = useRef(false);
+  /** The record request the open dialog owns; a switch to Shared with me retires it. */
+  const createRunRef = useRef(0);
   const { services, status, create, update, remove } = useExternalServices(search, { enabled: mine });
 
   const firstFieldId = useCallback((id: string) => `row-${id}-name`, []);
@@ -434,9 +436,12 @@ export function ExternalServices() {
     hadDialogOpen.current = dialogOpen;
   }, [dialogOpen, recordServiceButtonRef]);
 
-  // The top row's Record service button opens this tab's dialog.
+  // The top row's Record service button opens this tab's dialog. A dialog opened now is a new
+  // request: an earlier one that is still running cannot write into it.
   useEffect(() => {
     registerRecordService(() => {
+      createRunRef.current += 1;
+      setCreating(false);
       setCreateError(null);
       setDraft(EMPTY_DRAFT);
       setDialogOpen(true);
@@ -445,15 +450,28 @@ export function ExternalServices() {
   }, [registerRecordService]);
 
   // Shared with me keeps no dialog or open row: the switch closes both so a return to My
-  // catalog starts from the closed state instead of bringing the old edit back.
+  // catalog starts from the closed state instead of bringing the old edit back. A request that
+  // is still running when the switch happens is retired here; its answer is reported as a toast.
   useEffect(() => {
     if (mine) return;
+    createRunRef.current += 1;
+    setCreating(false);
     setDialogOpen(false);
     setDraft(EMPTY_DRAFT);
     setCreateError(null);
     setNotice(null);
     cancel();
   }, [mine, cancel]);
+
+  // A save in flight cannot be cancelled, so the switch above leaves the row open. When the
+  // save ends outside My catalog the row is closed; a refusal becomes an error toast because
+  // the row that would show the reason is gone.
+  useEffect(() => {
+    if (mine || !editor || editor.saving) return;
+    if (message && message !== ROW_SWITCH_NOTICE) toast.error(message);
+    cancel();
+    setNotice(null);
+  }, [mine, editor, message, cancel]);
 
   // A changed row holds a tab click back with the existing notice, like the other tabs.
   useEffect(() => {
@@ -507,17 +525,24 @@ export function ExternalServices() {
       return;
     }
 
+    const run = ++createRunRef.current;
     setCreating(true);
     setCreateError(null);
     try {
       await create.mutateAsync(toPayload(draft, null));
-      setDialogOpen(false);
-      setDraft(EMPTY_DRAFT);
       toast.success("External service recorded.");
+      if (createRunRef.current === run) {
+        setDialogOpen(false);
+        setDraft(EMPTY_DRAFT);
+      }
     } catch (error: unknown) {
-      setCreateError(describeSaveError(error));
+      const reason = describeSaveError(error);
+      // The switch to Shared with me, or a dialog opened since, retired this request: the form
+      // that sent it is gone, so its refusal becomes a toast and the open dialog stays clean.
+      if (createRunRef.current === run) setCreateError(reason);
+      else toast.error(reason);
     } finally {
-      setCreating(false);
+      if (createRunRef.current === run) setCreating(false);
     }
   };
 

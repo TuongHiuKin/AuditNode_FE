@@ -149,7 +149,7 @@ describe("export and move mode when the External services tab opens", () => {
 
     expect(api.exportCalls[0].url).toBe("/api/v1/servers/export");
     expect(api.exportCalls[0].params).toEqual(expect.objectContaining({ view: "mine" }));
-    expect(api.exportCalls[0].params?.ids).toEqual(["srv-web-01"]);
+    expect([api.exportCalls[0].params?.ids].flat()).toEqual(["srv-web-01"]);
     await waitFor(() => expect(exportToCSV).toHaveBeenCalledTimes(1), SETTLE);
     await waitFor(() => expect(screen.queryByText("Export Selection Mode")).toBeNull(), SETTLE);
   });

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -73,6 +73,7 @@ describe("the old External services address", () => {
   it("lands on the new address on a fresh load of /external-services", async () => {
     const first = renderAppAt("/external-services");
     await waitFor(() => expect(pathname(first)).toBe("/inventory/external-services"));
+    cleanup();
 
     // A reload opens a fresh router at the address the browser was asked for.
     const second = renderAppAt("/external-services");
