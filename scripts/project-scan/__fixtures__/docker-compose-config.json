@@ -1,0 +1,106 @@
+{
+  "name": "shop",
+  "networks": {
+    "default": {
+      "name": "shop_default",
+      "ipam": {}
+    }
+  },
+  "services": {
+    "api": {
+      "command": [
+        "node",
+        "-e",
+        "setTimeout(() =\u003e {}, 20000)"
+      ],
+      "entrypoint": null,
+      "environment": {
+        "API_TOKEN": "tok_compose_secret_4b7c1d"
+      },
+      "image": "node:24-alpine",
+      "networks": {
+        "default": null
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "target": 8080,
+          "published": "19000",
+          "protocol": "tcp"
+        }
+      ]
+    },
+    "db": {
+      "command": [
+        "node",
+        "-e",
+        "setTimeout(() =\u003e {}, 20000)"
+      ],
+      "entrypoint": null,
+      "environment": {
+        "POSTGRES_PASSWORD": "DbComposeSecret77ab"
+      },
+      "image": "node:24-alpine",
+      "networks": {
+        "default": null
+      }
+    },
+    "metrics": {
+      "command": [
+        "node",
+        "-e",
+        "setTimeout(() =\u003e {}, 20000)"
+      ],
+      "entrypoint": null,
+      "image": "node:24-alpine",
+      "networks": {
+        "default": null
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "host_ip": "127.0.0.1",
+          "target": 9090,
+          "published": "19093",
+          "protocol": "tcp"
+        }
+      ]
+    },
+    "web": {
+      "command": [
+        "node",
+        "-e",
+        "setTimeout(() =\u003e {}, 20000)"
+      ],
+      "depends_on": {
+        "api": {
+          "condition": "service_started",
+          "required": true
+        }
+      },
+      "entrypoint": null,
+      "environment": {
+        "API_TOKEN": "tok_compose_secret_4b7c1d",
+        "DATABASE_PASSWORD": "S3cretComposeValue9f2a"
+      },
+      "image": "node:24-alpine",
+      "networks": {
+        "default": null
+      },
+      "ports": [
+        {
+          "mode": "ingress",
+          "target": 8080,
+          "published": "18080",
+          "protocol": "tcp"
+        },
+        {
+          "mode": "ingress",
+          "target": 8443,
+          "published": "18443",
+          "protocol": "tcp"
+        }
+      ]
+    }
+  }
+}
