@@ -253,6 +253,28 @@ export function runDocker(args, spawn = spawnSync) {
   };
 }
 
+const DOCKER_DAEMON_PATTERN = /cannot connect to the docker daemon|is the docker daemon running|error during connect|docker daemon|failed to connect|connection refused/;
+const COMPOSE_PROJECT_MISSING_PATTERN = /no configuration file provided|not a docker compose project|no compose file|configuration file .*not found|compose file.*not found/;
+const COMPOSE_FILE_NAME_PATTERN = /^(?:docker-)?compose(?:[.-].+)?\.ya?ml$/i;
+const WINDOWS_PIPE_PREFIX = "\\\\.\\pipe\\";
+
+/** Returns the base name of the file a Docker Compose failure says it needs, or null. */
+function missingFileName(text) {
+  const patterns = [
+    /env file (.+?) not found/i,
+    /getfileattributesex (.+?): the system cannot find the file specified/i,
+    /(?:open|stat) (.+?): no such file or directory/i,
+    /(?:open|stat) (.+?): the system cannot find the file specified/i,
+  ];
+  for (const pattern of patterns) {
+    const match = pattern.exec(text);
+    if (!match) continue;
+    const name = match[1].trim().replace(/^["']|["']$/g, "").split(/[\\/]+/).filter(Boolean).pop();
+    if (name) return name;
+  }
+  return null;
+}
+
 /** Turns a failed Docker call into a short message; raw Docker output is never echoed. */
 function dockerFailure(result, cwd) {
   if (!result) return "docker compose could not be started.";
@@ -263,13 +285,20 @@ function dockerFailure(result, cwd) {
   }
   if (result.status === 0) return null;
   const text = `${result.stderr ?? ""}\n${result.stdout ?? ""}`.toLowerCase();
-  if (/cannot connect to the docker daemon|is the docker daemon running|error during connect|docker daemon|failed to connect|connection refused/.test(text)) {
+  if (DOCKER_DAEMON_PATTERN.test(text) || text.includes("//./pipe/") || text.includes(WINDOWS_PIPE_PREFIX)) {
     return "Docker is not running or cannot be reached. Start Docker and try again.";
   }
-  if (/no configuration file provided|not a docker compose project|no compose file|configuration file .*not found|compose file.*not found/.test(text)) {
+  if (COMPOSE_PROJECT_MISSING_PATTERN.test(text)) {
     return `No Docker Compose project was found in ${cwd}. Run the command in the folder that holds the Compose file.`;
   }
-  return `docker compose failed (exit code ${result.status ?? "unknown"}).`;
+  const missingName = missingFileName(text);
+  if (missingName) {
+    if (COMPOSE_FILE_NAME_PATTERN.test(missingName)) {
+      return `No Docker Compose project was found in ${cwd}. Run the command in the folder that holds the Compose file.`;
+    }
+    return `Docker Compose needs the file ${missingName}, which was not found in this project.`;
+  }
+  return `docker compose failed (exit code ${result.status ?? "unknown"}). Run docker compose config --quiet in this folder to see the reason.`;
 }
 
 function parsePsOutput(stdout) {
@@ -945,7 +974,7 @@ async function runScan(io, argv) {
   const notes = [];
   const services = collectServices(compose.containers, scanConfig, notes);
   if (services.size === 0) {
-    warn("Error: no running containers were found for this Compose project. Start it with docker compose up -d and try again.\n");
+    warn("Error: no running containers were found for this Compose project. Start it with docker compose up -d and try again. If the project runs under another name, docker compose ls shows it; pass it with --project <name>.\n");
     return 1;
   }
   const dependencyError = validateDependencies(services, scanConfig);
