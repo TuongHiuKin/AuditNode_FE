@@ -1,16 +1,17 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ExternalServices } from "@/app/pages/ExternalServices";
+import { InventoryLayout } from "@/app/pages/InventoryLayout";
 import type { ExternalService } from "@/features/external-services/api/externalServicesApi";
 
 /**
- * The Record external service dialog of the External services page: it opens from the bar above
- * the table, keeps the same fields, labels, required marks, order and placeholders, takes the
- * focus on Name, closes on Escape, Cancel and the close button, empties the form on closing,
+ * The Record external service dialog of the External services tab: it opens from the Record
+ * service button, keeps the same fields, labels, required marks, order and placeholders, takes
+ * the focus on Name, closes on Escape, Cancel and the close button, empties the form on closing,
  * keeps the values with an alert inside the dialog for a wrong value or a refused request,
  * sends nothing on a second click while the request runs, and leaves an open row with what was
  * typed while the dialog opens and after the list refreshed.
@@ -99,8 +100,12 @@ function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/external-services"]}>
-        <ExternalServices />
+      <MemoryRouter initialEntries={["/inventory/external-services"]}>
+        <Routes>
+          <Route path="/inventory" element={<InventoryLayout />}>
+            <Route path="external-services" element={<ExternalServices />} />
+          </Route>
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -167,7 +172,7 @@ beforeEach(() => {
   vi.mocked(toast.error).mockReset();
 });
 
-describe("the bar above the table", () => {
+describe("the Record service button and the filter bar", () => {
   it("holds the search box and the Record service button with no create form on the page", () => {
     renderPage();
 
@@ -381,7 +386,7 @@ describe("the Record external service dialog", () => {
     const user = userEvent.setup();
     renderPage();
 
-    await user.click(within(serviceRow(0)).getByRole("button", { name: /^edit/i }));
+    await user.click(within(serviceRow(0)).getByRole("button", { name: /^Edit / }));
     const nameField = within(serviceRow(0)).getByDisplayValue("Stripe payments");
     await user.clear(nameField);
     await user.type(nameField, "Stripe payments EU");

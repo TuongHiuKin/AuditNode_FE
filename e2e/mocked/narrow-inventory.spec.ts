@@ -315,6 +315,7 @@ function inventoryControls(page: Page, target: InventoryTarget): NamedLocator[] 
   return [
     { name: "Servers tab", locator: main.getByRole("link", { name: "Servers", exact: true }) },
     { name: "Applications tab", locator: main.getByRole("link", { name: "Applications", exact: true }) },
+    { name: "External services tab", locator: main.getByRole("link", { name: "External services", exact: true }) },
     { name: "Import", locator: main.getByRole("button", { name: "Import", exact: true }) },
     { name: "Export", locator: main.getByRole("button", { name: "Export", exact: true }) },
     { name: "Register Entity", locator: main.getByRole("button", { name: "Register Entity", exact: true }) },
@@ -331,6 +332,7 @@ function topRowControls(page: Page): NamedLocator[] {
   return [
     { name: "Servers tab", locator: main.getByRole("link", { name: "Servers", exact: true }) },
     { name: "Applications tab", locator: main.getByRole("link", { name: "Applications", exact: true }) },
+    { name: "External services tab", locator: main.getByRole("link", { name: "External services", exact: true }) },
     { name: "Import", locator: main.getByRole("button", { name: "Import", exact: true }) },
     { name: "Export", locator: main.getByRole("button", { name: "Export", exact: true }) },
     { name: "Register Entity", locator: main.getByRole("button", { name: "Register Entity", exact: true }) },

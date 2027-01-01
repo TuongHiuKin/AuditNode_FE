@@ -1,9 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 
 /**
- * The External services page: full width with a usable search box, a service edited in its own
- * row, and no sideways page scroll on a phone. The API is mocked so the measurements are about
- * layout only; jsdom has no layout, so these boxes can only be measured in a real browser.
+ * The External services tab of the Inventory page: the tab opens the page inside the inventory
+ * card with the search box in the card's filter bar, the Record service button in the top row,
+ * a service edited in its own row, and no sideways page scroll on a phone. The API is mocked so
+ * the measurements are about layout only; jsdom has no layout, so these boxes can only be
+ * measured in a real browser.
  */
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -101,7 +103,7 @@ async function mockApi(page: Page, rows: Row[], updates: Update[]) {
   });
 }
 
-/** Signs in at desktop width, then opens the page from the sidebar and waits for its rows. */
+/** Signs in at desktop width, then opens the third Inventory tab and waits for its rows. */
 async function openExternalServices(page: Page, viewport = DESKTOP) {
   const rows = fixtureRows();
   const updates: Update[] = [];
@@ -111,10 +113,10 @@ async function openExternalServices(page: Page, viewport = DESKTOP) {
   await page.locator("#login-username").fill("mock-owner");
   await page.locator("#login-password").fill("mock-password");
   await page.locator("#login-submit").click();
-  const link = page.getByRole("link", { name: "External services" });
-  await expect(link).toBeVisible({ timeout: 20000 });
-  await link.click();
-  await expect(page).toHaveURL(/\/external-services$/);
+  const tab = page.locator("main").getByRole("link", { name: "External services", exact: true });
+  await expect(tab).toBeVisible({ timeout: 20000 });
+  await tab.click();
+  await expect(page).toHaveURL(/\/inventory\/external-services$/);
   await expect(page.locator("main").getByText("Stripe payments").first()).toBeVisible({ timeout: 15000 });
   if (viewport.width < DESKTOP.width) {
     await page.setViewportSize(viewport);
@@ -127,61 +129,140 @@ async function openExternalServices(page: Page, viewport = DESKTOP) {
   return { rows, updates };
 }
 
-test("the page header names the External services page", async ({ page }) => {
+test("the page header names the External services tab", async ({ page }) => {
   await openExternalServices(page);
-  // The page renders a <header> of its own, so take the application bar, which is the first one.
-  await expect(page.locator("header").first()).toContainText(/external services/i);
+  const header = page.locator("header").first();
+  await expect(header).toContainText(/inventory/i);
+  await expect(header).toContainText(/external services/i);
+  await expect(page.getByRole("heading", { name: "External services", exact: true })).toBeVisible();
 });
 
-test("the bar and the table fill the content area at 1440 px", async ({ page }) => {
+test("at 1440 px the search box sits in the card's filter bar, the Record service button in the top row and the table fills the card", async ({
+  page,
+}) => {
   await openExternalServices(page);
 
   const layout = await page.evaluate(() => {
     const main = document.querySelector("main");
-    const heading = main?.querySelector("h1") as HTMLElement | null;
-    const search = main?.querySelector('input[aria-label="Search external services"]') as HTMLElement | null;
+    const tab = Array.from(main?.querySelectorAll("a") ?? []).find(
+      (candidate) => (candidate.textContent ?? "").trim() === "Servers",
+    ) as HTMLElement | undefined;
     const button = Array.from(main?.querySelectorAll("button") ?? []).find(
       (candidate) => (candidate.textContent ?? "").trim() === "Record service",
-    ) as HTMLElement | null;
-    const table = main?.querySelector("table");
-    if (!main || !heading || !search || !button || !table) return null;
+    ) as HTMLElement | undefined;
+    const search = main?.querySelector('input[aria-label="Search external services"]') as HTMLElement | null;
+    const table = main?.querySelector("table") as HTMLElement | null;
+    if (!main || !tab || !button || !search || !table) return null;
 
-    // The bar is the row that holds both the search box and the Record service button.
-    let bar: HTMLElement | null = search.parentElement;
-    while (bar && !bar.contains(button)) bar = bar.parentElement;
-    // The content area is the box that holds both the bar and the table, minus its own padding.
-    const pageBox: HTMLElement | null = heading.parentElement;
-    if (!bar || !pageBox) return null;
-    const style = getComputedStyle(pageBox);
-    const contentWidth = pageBox.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-
-    // When the table has its own sideways scroll box, that box is what has to be full width.
-    let tableBox: HTMLElement = table;
-    for (let element = table.parentElement; element && element !== pageBox; element = element.parentElement) {
-      const overflowX = getComputedStyle(element).overflowX;
-      if (overflowX === "auto" || overflowX === "scroll") {
-        tableBox = element;
+    const box = (element: HTMLElement) => {
+      const r = element.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom };
+    };
+    const common = (a: HTMLElement, b: HTMLElement): HTMLElement => {
+      for (let element: HTMLElement | null = a; element; element = element.parentElement) {
+        if (element.contains(b)) return element;
+      }
+      throw new Error("no common ancestor");
+    };
+    const card = common(search, table);
+    const topRow = common(tab, button);
+    // The visible search box is the nearest bordered element around the input.
+    let searchBox: HTMLElement = search;
+    for (let element: HTMLElement | null = search; element && element !== main; element = element.parentElement) {
+      if (parseFloat(getComputedStyle(element).borderTopWidth) > 0) {
+        searchBox = element;
+        break;
+      }
+    }
+    const scroller = main.lastElementChild as HTMLElement;
+    const root = scroller?.firstElementChild as HTMLElement;
+    const rootStyle = getComputedStyle(root);
+    const rootRect = root.getBoundingClientRect();
+    let tableScroll: HTMLElement | null = null;
+    for (let element: HTMLElement | null = table.parentElement; element && element !== main; element = element.parentElement) {
+      const style = getComputedStyle(element);
+      if (["auto", "scroll"].includes(style.overflowX) || ["auto", "scroll"].includes(style.overflowY)) {
+        tableScroll = element;
         break;
       }
     }
 
     return {
-      contentWidth,
-      barWidth: bar.getBoundingClientRect().width,
-      tableWidth: tableBox.getBoundingClientRect().width,
+      contentLeft: rootRect.left + parseFloat(rootStyle.paddingLeft),
+      contentRight: rootRect.right - parseFloat(rootStyle.paddingRight),
+      contentTop: rootRect.top + parseFloat(rootStyle.paddingTop),
+      topRow: box(topRow),
+      card: box(card),
+      search: box(searchBox),
+      button: box(button),
+      table: box(table),
+      tableScroll: tableScroll ? box(tableScroll) : null,
+      tableScrollWidth: tableScroll?.clientWidth ?? 0,
+      inside: {
+        topRowHasSearch: topRow.contains(search),
+        cardHasSearch: card.contains(search),
+        cardHasTable: card.contains(table),
+        cardHasButton: card.contains(button),
+        topRowHasButton: topRow.contains(button),
+        topRowHasTab: topRow.contains(tab),
+      },
     };
   });
 
-  expect(layout, "the page renders no bar and table to measure").not.toBeNull();
-  const { contentWidth, barWidth, tableWidth } = layout!;
+  expect(layout, "the page renders no tab, Record service button, search box and table").not.toBeNull();
+  const {
+    contentLeft,
+    contentRight,
+    contentTop,
+    topRow,
+    card,
+    search,
+    button,
+    table,
+    tableScroll,
+    tableScrollWidth,
+    inside,
+  } = layout!;
+
+  expect(inside.topRowHasButton, "Record service is not in the top row").toBe(true);
+  expect(inside.topRowHasTab, "the tabs are not in the top row with Record service").toBe(true);
+  expect(inside.topRowHasSearch, "the search box is still in the top row").toBe(false);
+  expect(inside.cardHasSearch, "the search box is not inside the card").toBe(true);
+  expect(inside.cardHasTable, "the table is not inside the card").toBe(true);
+  expect(inside.cardHasButton, "Record service is still inside the card instead of the top row").toBe(false);
+
   expect(
-    Math.abs(barWidth - contentWidth),
-    `the bar is ${barWidth.toFixed(1)} px wide, the content area ${contentWidth.toFixed(1)} px`,
+    Math.abs(topRow.y - contentTop),
+    `the top row starts at y=${topRow.y.toFixed(1)}, the content area at y=${contentTop.toFixed(1)}`,
   ).toBeLessThanOrEqual(1);
   expect(
-    Math.abs(tableWidth - contentWidth),
-    `the table is ${tableWidth.toFixed(1)} px wide, the content area ${contentWidth.toFixed(1)} px`,
+    Math.abs(button.right - contentRight),
+    `the Record service button ends at x=${button.right.toFixed(1)}, the content area at x=${contentRight.toFixed(1)}`,
   ).toBeLessThanOrEqual(1);
+
+  expect(
+    Math.abs(card.x - contentLeft),
+    `the card starts at x=${card.x.toFixed(1)}, the content area at x=${contentLeft.toFixed(1)}`,
+  ).toBeLessThanOrEqual(1);
+  expect(
+    Math.abs(card.right - contentRight),
+    `the card ends at x=${card.right.toFixed(1)}, the content area at x=${contentRight.toFixed(1)}`,
+  ).toBeLessThanOrEqual(1);
+
+  expect(search.y, "the search box is not below the top row").toBeGreaterThanOrEqual(topRow.bottom - 1);
+  expect(search.x, "the search box starts left of the card").toBeGreaterThanOrEqual(card.x - 1);
+  expect(search.x - card.x, "the search box is not at the left edge of the filter bar").toBeLessThanOrEqual(24);
+  expect(search.bottom, "the search box is not above the table").toBeLessThanOrEqual(table.y + 1);
+
+  expect(tableScroll, "the table has no scroll box of its own").not.toBeNull();
+  expect(
+    Math.abs(tableScrollWidth - card.width),
+    `the table's box is ${tableScrollWidth.toFixed(1)} px wide, the card ${card.width.toFixed(1)} px`,
+  ).toBeLessThanOrEqual(2);
+  expect(
+    Math.abs(tableScroll!.bottom - card.bottom),
+    `the table's box ends at y=${tableScroll!.bottom.toFixed(1)}, the card at y=${card.bottom.toFixed(1)}`,
+  ).toBeLessThanOrEqual(2);
 });
 
 for (const viewport of [DESKTOP, PHONE]) {
@@ -204,7 +285,7 @@ test("a service is edited in its own row and its stored notes are sent back unch
 
   const row = page.locator("tbody tr").nth(0);
   await expect(row).toContainText("Stripe payments");
-  await row.getByRole("button", { name: /^edit/i }).click();
+  await row.getByRole("button", { name: "Edit Stripe payments" }).click();
 
   // The first field of the row is its name; the row itself has to carry the fields in place.
   const nameField = row.locator("input").first();
@@ -232,7 +313,8 @@ test("a service is edited in its own row and its stored notes are sent back unch
 
   const savedRow = page.getByRole("row", { name: /Stripe payments EU/ });
   await expect(savedRow).toBeVisible({ timeout: 10000 });
-  await expect(savedRow.getByRole("button", { name: /^edit/i })).toBeVisible();
+  await expect(savedRow.getByRole("button", { name: "Edit Stripe payments EU" })).toBeVisible();
+  await expect(savedRow.getByRole("button", { name: "Delete Stripe payments EU" })).toBeVisible();
 });
 
 test("at 390 px the table scrolls inside its own box and the page does not scroll sideways", async ({ page }) => {

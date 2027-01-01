@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Layout } from "@/app/components/Layout";
+import { InventoryLayout } from "@/app/pages/InventoryLayout";
 import { AdminUsers } from "@/app/pages/AdminUsers";
 import { AdminUserDetail } from "@/app/pages/AdminUserDetail";
 import { ExternalServices } from "@/app/pages/ExternalServices";
@@ -76,14 +77,36 @@ function renderInLayout(path: string, routePath: string, element: ReactElement) 
   );
 }
 
+function renderInventoryRoute(path: string, element: ReactElement) {
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="/inventory" element={<InventoryLayout />}>
+              <Route path="external-services" element={element} />
+            </Route>
+          </Route>
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
 describe("single main landmark inside the Layout", () => {
   it("exposes one main landmark when the Layout renders a plain child", () => {
     renderInLayout("/plain", "/plain", <p>Routed content</p>);
     expect(screen.getAllByRole("main")).toHaveLength(1);
   });
 
-  it("ExternalServices renders exactly one main landmark inside the Layout", () => {
-    renderInLayout("/external-services", "/external-services", <ExternalServices />);
+  it("ExternalServices at its inventory address renders exactly one main landmark inside the Layout", () => {
+    renderInLayout("/inventory/external-services", "/inventory/external-services", <ExternalServices />);
+    expect(screen.getAllByRole("main")).toHaveLength(1);
+  });
+
+  it("ExternalServices on its third Inventory tab renders exactly one main landmark", () => {
+    renderInventoryRoute("/inventory/external-services", <ExternalServices />);
     expect(screen.getAllByRole("main")).toHaveLength(1);
   });
 

@@ -208,10 +208,11 @@ test.describe("Navigation per role", () => {
       ["Inventory", "/inventory"],
       ["Topology Map", "/topology"],
       ["Dependencies", "/dependency-manager"],
-      ["External services", "/external-services"],
     ] as const) {
       await expect(nav.getByRole("link", { name, exact: true })).toHaveAttribute("href", href);
     }
+    // External services is a tab inside the Inventory page now, so the sidebar has no entry.
+    await expect(nav.getByRole("link", { name: "External services", exact: true })).toHaveCount(0);
   });
 
   test("every other user signs in on /inventory/servers and sees Infrastructure only", async ({ page }) => {
