@@ -33,7 +33,8 @@ describe("Sidebar navigation groups", () => {
     expect(screen.getByRole("link", { name: "Inventory" })).toHaveAttribute("href", "/inventory");
     expect(screen.getByRole("link", { name: "Topology Map" })).toHaveAttribute("href", "/topology");
     expect(screen.getByRole("link", { name: "Dependencies" })).toHaveAttribute("href", "/dependency-manager");
-    expect(screen.getByRole("link", { name: "External services" })).toHaveAttribute("href", "/external-services");
+    // External services is a tab inside the Inventory page now, so it has no sidebar entry.
+    expect(screen.queryByRole("link", { name: "External services" })).not.toBeInTheDocument();
   });
 
   it("shows Infrastructure only for every other user", () => {
@@ -43,6 +44,16 @@ describe("Sidebar navigation groups", () => {
     expect(groupTitles()).toEqual(["Infrastructure"]);
     expect(screen.queryByRole("link", { name: "Users" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Inventory" })).toHaveAttribute("href", "/inventory");
+    expect(screen.queryByRole("link", { name: "External services" })).not.toBeInTheDocument();
+  });
+
+  it("keeps Inventory highlighted on the External services tab inside the Inventory page", () => {
+    signInAs(["Viewer"]);
+    renderSidebar("/inventory/external-services");
+
+    const inventory = screen.getByRole("link", { name: "Inventory" });
+    expect(inventory.className).toContain("bg-primary/10");
+    expect(inventory.className).toContain("text-primary-strong");
   });
 });
 

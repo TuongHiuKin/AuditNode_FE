@@ -1,16 +1,17 @@
 import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ExternalServices } from "@/app/pages/ExternalServices";
+import { InventoryLayout } from "@/app/pages/InventoryLayout";
 import { EXTERNAL_SERVICE_KINDS, type ExternalService } from "@/features/external-services/api/externalServicesApi";
 
 /**
- * The External services page: full width with a bar above the table, the create form in a
- * dialog opened from that bar, and a service edited in its own row. jsdom has no layout, so the
- * widths are measured in `e2e/mocked/external-services-page.spec.ts`; here the dialog's fields,
- * their names and the row-edit contract are pinned.
+ * The External services tab of the Inventory page: the create form in a dialog opened from the
+ * Record service button, and a service edited in its own row. jsdom has no layout, so the
+ * widths are measured in `e2e/mocked/inventory-external-services.spec.ts`; here the dialog's
+ * fields, their names and the row-edit contract are pinned.
  */
 
 const pageApi = vi.hoisted(() => ({
@@ -68,12 +69,17 @@ const FIELDS = ["Name", "Type", "Environment", "Provider", "Endpoint", "Protocol
 const REQUIRED = ["Name", "Type", "Environment"];
 const OPTIONAL = ["Provider", "Endpoint", "Protocol", "Port"];
 
+/** The page as the app mounts it: inside the Inventory page, on its own third tab. */
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/external-services"]}>
-        <ExternalServices />
+      <MemoryRouter initialEntries={["/inventory/external-services"]}>
+        <Routes>
+          <Route path="/inventory" element={<InventoryLayout />}>
+            <Route path="external-services" element={<ExternalServices />} />
+          </Route>
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>,
   );
@@ -95,14 +101,12 @@ async function openCreateDialog(): Promise<HTMLElement> {
   return screen.getByRole("dialog", { name: "Record external service" });
 }
 
-/** The bar that holds the search box and the Record service button. */
-function pageBar(): HTMLElement {
-  const search = screen.getByPlaceholderText("Search name, kind or provider");
-  const button = screen.getByRole("button", { name: "Record service" });
-  let bar = search.parentElement;
-  while (bar && !bar.contains(button)) bar = bar.parentElement;
-  expect(bar, "no element holds both the search box and the Record service button").not.toBeNull();
-  return bar as HTMLElement;
+/** Closest ancestor of a node (inclusive) that holds the other node as well. */
+function commonAncestor(a: HTMLElement, b: HTMLElement): HTMLElement | null {
+  for (let element: HTMLElement | null = a; element; element = element.parentElement) {
+    if (element.contains(b)) return element;
+  }
+  return null;
 }
 
 /** Service rows in table order; the first row (index 0) is the header row. */
@@ -111,7 +115,7 @@ function serviceRow(index: number): HTMLElement {
 }
 
 async function openEdit(user: ReturnType<typeof userEvent.setup>, index: number) {
-  await user.click(within(serviceRow(index)).getByRole("button", { name: /^edit/i }));
+  await user.click(within(serviceRow(index)).getByRole("button", { name: /^Edit / }));
 }
 
 beforeEach(() => {
@@ -123,14 +127,13 @@ beforeEach(() => {
   pageApi.setHeader.mockClear();
 });
 
-describe("External services page header", () => {
-  it("sets the breadcrumb header to this page", () => {
+describe("External services tab header", () => {
+  it("sets the breadcrumb header to INVENTORY / EXTERNAL SERVICES", () => {
     renderPage();
     const calls = pageApi.setHeader.mock.calls;
     expect(calls.length, "the page never calls setHeader").toBeGreaterThan(0);
     const crumbs = calls[calls.length - 1][0] as string[];
-    expect(Array.isArray(crumbs)).toBe(true);
-    expect(crumbs[crumbs.length - 1]).toMatch(/external services/i);
+    expect(crumbs).toEqual(["INVENTORY", "EXTERNAL SERVICES"]);
   });
 
   it("keeps one screen-reader title and drops the visible title and description", () => {
@@ -192,17 +195,29 @@ describe("the create dialog", () => {
     expect(values).toEqual(["Production", "Staging", "Development"]);
   });
 
-  it("lets the bar and the table use the full width of the page", () => {
+  it("keeps the search box in the card's filter bar above the table, not in the same block as the table", () => {
     const { container } = renderPage();
-    const bar = pageBar();
-    expect(bar.className, "the bar still caps its width").not.toMatch(/\bmax-w-/);
-    const heading = screen.getByRole("heading", { level: 1 });
-    expect(bar.parentElement, "the bar sits inside a narrower column than the page root").toBe(
-      heading.parentElement,
-    );
-    const table = container.querySelector("table") as HTMLTableElement;
+    const search = screen.getByPlaceholderText("Search name, kind or provider");
+    const table = container.querySelector("table") as HTMLTableElement | null;
     expect(table, "the services table is not rendered").not.toBeNull();
-    expect(table.className, "the table still caps its width").not.toMatch(/\bmax-w-/);
+
+    // The card is the closest common ancestor of the search box and the table; the search box
+    // and the table sit in different direct children of it (filter bar vs table area).
+    const card = commonAncestor(search, table as HTMLElement);
+    expect(card, "the search box and the table share no card").not.toBeNull();
+    const childOfCard = (node: HTMLElement) => {
+      let element: HTMLElement = node;
+      while (element.parentElement && element.parentElement !== card) element = element.parentElement;
+      return element;
+    };
+    expect(
+      childOfCard(search),
+      "the search box is still in the same block as the table instead of the filter bar",
+    ).not.toBe(childOfCard(table as HTMLElement));
+    expect(childOfCard(table as HTMLElement).contains(search)).toBe(false);
+    expect(childOfCard(search).contains(table as HTMLElement)).toBe(false);
+
+    expect((table as HTMLTableElement).className, "the table still caps its width").not.toMatch(/\bmax-w-/);
   });
 });
 

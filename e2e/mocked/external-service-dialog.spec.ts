@@ -2,14 +2,14 @@ import { test, expect, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 /**
- * The bar above the table and the Record external service dialog of the External services page,
- * measured in a real browser with the API mocked: the bar sits at the page's top padding with the
- * search box and the Record service button at the same 36 px height and the same vertical middle,
- * the dialog fits 1440x900, 1440x700 and 390x844 with its fields scrolling in a low window while
- * both buttons stay in view, the focus goes to Name and back to the bar button, a recorded service
- * closes the dialog with its confirmation and the refreshed list, a refused request keeps the
- * dialog with its alert and values, and an axe scan with the dialog open reports no serious or
- * critical violation.
+ * The top row and the Record external service dialog of the External services tab, measured in a
+ * real browser with the API mocked: the top row holds the tabs and the Record service button at
+ * 36 px while the search box sits in the card's filter bar, the dialog fits 1440x900, 1440x700
+ * and 390x844 with its fields scrolling in a low window while both buttons stay in view, the
+ * focus goes to Name and back to the Record service button, a recorded service closes the
+ * dialog with its confirmation and the refreshed list, a refused request keeps the dialog with
+ * its alert and values, and an axe scan with the dialog open reports no serious or critical
+ * violation.
  */
 
 const DESKTOP = { width: 1440, height: 900 };
@@ -141,10 +141,10 @@ async function openExternalServices(page: Page, viewport = DESKTOP, options: { r
   await page.locator("#login-username").fill("mock-owner");
   await page.locator("#login-password").fill("mock-password");
   await page.locator("#login-submit").click();
-  const link = page.getByRole("link", { name: "External services" });
-  await expect(link).toBeVisible({ timeout: 20000 });
-  await link.click();
-  await expect(page).toHaveURL(/\/external-services$/);
+  const tab = page.locator("main").getByRole("link", { name: "External services", exact: true });
+  await expect(tab).toBeVisible({ timeout: 20000 });
+  await tab.click();
+  await expect(page).toHaveURL(/\/inventory\/external-services$/);
   await expect(page.locator("main").getByText("Stripe payments").first()).toBeVisible({ timeout: 15000 });
   await expect(page.locator("main table tbody tr")).toHaveCount(rows.length, { timeout: 15000 });
   if (viewport.width < DESKTOP.width || viewport.height < DESKTOP.height) {
@@ -174,31 +174,40 @@ async function openDialog(page: Page) {
 
 type Box = { x: number; y: number; width: number; height: number; right: number; bottom: number };
 
-type BarMeasure = {
+type LayoutMeasure = {
   search: Box;
   button: Box;
+  tab: Box;
+  topRow: Box;
+  card: Box;
   paddingTop: number;
   rootTop: number;
   contentLeft: number;
   contentRight: number;
   plusIcons: number;
   forms: number;
+  searchInCard: boolean;
+  buttonInTopRow: boolean;
+  buttonInCard: boolean;
+  searchInTopRow: boolean;
 };
 
-async function measureBar(page: Page): Promise<BarMeasure> {
+async function measureLayout(page: Page): Promise<LayoutMeasure> {
   return page.evaluate(() => {
     const main = document.querySelector("main")!;
-    const heading = main.querySelector("h1") as HTMLElement;
-    const root = heading.parentElement as HTMLElement;
-    const input = main.querySelector('input[aria-label="Search external services"]') as HTMLElement;
+    const tab = Array.from(main.querySelectorAll("a")).find(
+      (candidate) => (candidate.textContent ?? "").trim() === "Servers",
+    ) as HTMLElement;
     const button = Array.from(main.querySelectorAll("button")).find(
       (candidate) => (candidate.textContent ?? "").trim() === "Record service",
     ) as HTMLElement;
+    const input = main.querySelector('input[aria-label="Search external services"]') as HTMLElement;
+    const table = main.querySelector("table") as HTMLElement;
     // The visible search box is the nearest bordered element around the input.
-    let box: HTMLElement = input;
+    let searchBox: HTMLElement = input;
     for (let element: HTMLElement | null = input; element && element !== main; element = element.parentElement) {
       if (parseFloat(getComputedStyle(element).borderTopWidth) > 0) {
-        box = element;
+        searchBox = element;
         break;
       }
     }
@@ -206,92 +215,121 @@ async function measureBar(page: Page): Promise<BarMeasure> {
       const r = element.getBoundingClientRect();
       return { x: r.x, y: r.y, width: r.width, height: r.height, right: r.right, bottom: r.bottom };
     };
+    const common = (a: HTMLElement, b: HTMLElement): HTMLElement => {
+      for (let element: HTMLElement | null = a; element; element = element.parentElement) {
+        if (element.contains(b)) return element;
+      }
+      throw new Error("no common ancestor");
+    };
+    const scroller = main.lastElementChild as HTMLElement;
+    const root = scroller.firstElementChild as HTMLElement;
     const style = getComputedStyle(root);
     const rootRect = root.getBoundingClientRect();
+    const topRow = common(tab, button);
+    const card = common(input, table);
     return {
-      search: rect(box),
+      search: rect(searchBox),
       button: rect(button),
+      tab: rect(tab),
+      topRow: rect(topRow),
+      card: rect(card),
       paddingTop: parseFloat(style.paddingTop),
       rootTop: rootRect.top,
       contentLeft: rootRect.left + parseFloat(style.paddingLeft),
       contentRight: rootRect.right - parseFloat(style.paddingRight),
       plusIcons: button.querySelectorAll("svg").length,
       forms: main.querySelectorAll("form").length,
+      searchInCard: card.contains(input),
+      buttonInTopRow: topRow.contains(button),
+      buttonInCard: card.contains(button),
+      searchInTopRow: topRow.contains(input),
     };
   });
 }
 
 for (const viewport of [DESKTOP, LOW_WINDOW]) {
-  test(`the bar starts at the page's top padding with the search box and the Record service button on one line at ${viewport.width}x${viewport.height}`, async ({
+  test(`the top row holds the tabs and the Record service button at 36 px while the search box sits in the card's filter bar at ${viewport.width}x${viewport.height}`, async ({
     page,
   }) => {
     await openExternalServices(page, viewport);
-    const bar = await measureBar(page);
+    const layout = await measureLayout(page);
 
-    expect(bar.forms, "the create form is still on the page").toBe(0);
-    expect(bar.plusIcons, "the Record service button carries no plus icon").toBeGreaterThanOrEqual(1);
+    expect(layout.forms, "the create form is still on the page").toBe(0);
+    expect(layout.plusIcons, "the Record service button carries no plus icon").toBeGreaterThanOrEqual(1);
+    expect(layout.buttonInTopRow, "Record service is not in the top row").toBe(true);
+    expect(layout.buttonInCard, "Record service is still inside the card instead of the top row").toBe(false);
+    expect(layout.searchInTopRow, "the search box is still in the top row").toBe(false);
+    expect(layout.searchInCard, "the search box is not inside the card").toBe(true);
 
     expect(
-      Math.abs(bar.search.height - 36),
-      `the search box is ${bar.search.height.toFixed(1)} px tall instead of 36 px`,
+      Math.abs(layout.button.height - 36),
+      `the Record service button is ${layout.button.height.toFixed(1)} px tall instead of 36 px`,
     ).toBeLessThanOrEqual(0.6);
     expect(
-      Math.abs(bar.button.height - 36),
-      `the Record service button is ${bar.button.height.toFixed(1)} px tall instead of 36 px`,
-    ).toBeLessThanOrEqual(0.6);
+      layout.search.height,
+      `the search box is ${layout.search.height.toFixed(1)} px tall`,
+    ).toBeGreaterThanOrEqual(24);
 
-    const searchMiddle = bar.search.y + bar.search.height / 2;
-    const buttonMiddle = bar.button.y + bar.button.height / 2;
+    const tabMiddle = layout.tab.y + layout.tab.height / 2;
+    const buttonMiddle = layout.button.y + layout.button.height / 2;
     expect(
-      Math.abs(searchMiddle - buttonMiddle),
-      `the search box's middle is at y=${searchMiddle.toFixed(1)}, the button's at y=${buttonMiddle.toFixed(1)}`,
-    ).toBeLessThanOrEqual(0.5);
+      Math.abs(tabMiddle - buttonMiddle),
+      `the tab's middle is at y=${tabMiddle.toFixed(1)}, the button's at y=${buttonMiddle.toFixed(1)}`,
+    ).toBeLessThanOrEqual(1);
 
-    expect(bar.search.right, "the search box is not left of the Record service button").toBeLessThanOrEqual(
-      bar.button.x,
+    expect(
+      Math.abs(layout.button.right - layout.contentRight),
+      `the Record service button ends at x=${layout.button.right.toFixed(1)}, the content area at x=${layout.contentRight.toFixed(1)}`,
+    ).toBeLessThanOrEqual(1);
+    expect(layout.paddingTop, "the page lost its top padding").toBeGreaterThan(0);
+    expect(
+      Math.abs(layout.topRow.y - (layout.rootTop + layout.paddingTop)),
+      `the top row starts at y=${layout.topRow.y.toFixed(1)}, the content area at y=${(layout.rootTop + layout.paddingTop).toFixed(1)}`,
+    ).toBeLessThanOrEqual(1);
+
+    expect(layout.search.y, "the search box is not below the top row").toBeGreaterThanOrEqual(
+      layout.topRow.bottom - 1,
     );
+    expect(layout.search.x, "the search box starts left of the card").toBeGreaterThanOrEqual(layout.card.x - 1);
     expect(
-      Math.abs(bar.search.x - bar.contentLeft),
-      `the search box starts at x=${bar.search.x.toFixed(1)}, the content area at x=${bar.contentLeft.toFixed(1)}`,
-    ).toBeLessThanOrEqual(1);
-    expect(
-      Math.abs(bar.button.right - bar.contentRight),
-      `the Record service button ends at x=${bar.button.right.toFixed(1)}, the content area at x=${bar.contentRight.toFixed(1)}`,
-    ).toBeLessThanOrEqual(1);
+      layout.search.x - layout.card.x,
+      "the search box is not at the left edge of the filter bar",
+    ).toBeLessThanOrEqual(24);
+    expect(layout.search.right, "the search box leaves the card").toBeLessThanOrEqual(layout.card.right + 1);
 
-    expect(bar.paddingTop, "the page lost its top padding").toBeGreaterThan(0);
-    const gap = bar.search.y - bar.rootTop;
+    const widths = await page.evaluate(() => ({
+      document: document.documentElement.scrollWidth,
+      viewport: window.innerWidth,
+    }));
     expect(
-      Math.abs(gap - bar.paddingTop),
-      `the bar starts ${gap.toFixed(1)} px below the page top, its top padding is ${bar.paddingTop} px`,
-    ).toBeLessThanOrEqual(1);
+      widths.document,
+      `the document is ${widths.document} px wide in a ${widths.viewport} px viewport`,
+    ).toBeLessThanOrEqual(widths.viewport);
   });
 }
 
-test("at 390 px the bar stays inside the page and keeps both boxes 36 px tall", async ({ page }) => {
+test("at 390 px the top row and the filter bar stay inside the page", async ({ page }) => {
   await openExternalServices(page, PHONE);
-  const bar = await measureBar(page);
+  const layout = await measureLayout(page);
 
-  expect(bar.forms, "the create form is still on the page").toBe(0);
+  expect(layout.forms, "the create form is still on the page").toBe(0);
   expect(
-    Math.abs(bar.search.height - 36),
-    `the search box is ${bar.search.height.toFixed(1)} px tall instead of 36 px`,
-  ).toBeLessThanOrEqual(0.6);
-  expect(
-    Math.abs(bar.button.height - 36),
-    `the Record service button is ${bar.button.height.toFixed(1)} px tall instead of 36 px`,
+    Math.abs(layout.button.height - 36),
+    `the Record service button is ${layout.button.height.toFixed(1)} px tall instead of 36 px`,
   ).toBeLessThanOrEqual(0.6);
 
   for (const [label, box] of [
-    ["search box", bar.search],
-    ["Record service button", bar.button],
+    ["search box", layout.search],
+    ["Record service button", layout.button],
   ] as const) {
     expect(box.x, `the ${label} starts left of the viewport`).toBeGreaterThanOrEqual(0);
     expect(box.right, `the ${label} ends at x=${box.right.toFixed(1)} in a 390 px viewport`).toBeLessThanOrEqual(
       PHONE.width,
     );
   }
-  expect(bar.search.width, `the search box is ${bar.search.width.toFixed(1)} px wide`).toBeGreaterThanOrEqual(240);
+  expect(layout.search.width, `the search box is ${layout.search.width.toFixed(1)} px wide`).toBeGreaterThanOrEqual(
+    240,
+  );
   await expect(barSearch(page)).toBeVisible();
   await expect(barButton(page)).toBeVisible();
 

@@ -1,6 +1,6 @@
-import { lazy, Suspense, useState, useEffect, useCallback, useRef } from "react";
+import { lazy, Suspense, useState, useEffect, useCallback, useRef, type RefObject } from "react";
 import { NavLink, Outlet, useOutletContext, useLocation } from "react-router";
-import { Server, Grid, Download, ChevronDown, FileText, Upload, X, ArrowRight, Plus, MoveRight } from "lucide-react";
+import { Server, Grid, Cloud, Download, ChevronDown, FileText, Upload, X, ArrowRight, Plus, MoveRight } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useHeader } from "@/app/hooks/useHeader";
@@ -52,6 +52,10 @@ type InventoryOutletContext = {
   registerRowEditGuard: (guard: (() => boolean) | null) => void;
   /** The open table tells the page the browser filters it shows, for "Export all matching rows". */
   registerTableFilters: (filters: InventoryTableFilters | null) => void;
+  /** The External services tab tells the top row how to open its record dialog. */
+  registerRecordService: (open: (() => void) | null) => void;
+  /** The top row's Record service button; the dialog hands focus back to it when it closes. */
+  recordServiceButtonRef: RefObject<HTMLButtonElement | null>;
 };
 
 export function useInventoryContext() {
@@ -61,6 +65,7 @@ export function useInventoryContext() {
 const inventoryTabs = [
   { name: "Servers", path: "/inventory/servers", icon: <Server size={16} />, type: "servers" as const },
   { name: "Applications", path: "/inventory/applications", icon: <Grid size={16} />, type: "applications" as const },
+  { name: "External services", path: "/inventory/external-services", icon: <Cloud size={16} />, type: "external-services" as const },
 ];
 
 interface ColumnOption {
@@ -119,6 +124,11 @@ export function InventoryLayout() {
     tableFiltersRef.current = tableFilters;
   }, []);
   const [toolbarEl, setToolbarEl] = useState<HTMLDivElement | null>(null);
+  const recordServiceOpener = useRef<(() => void) | null>(null);
+  const registerRecordService = useCallback((open: (() => void) | null) => {
+    recordServiceOpener.current = open;
+  }, []);
+  const recordServiceButtonRef = useRef<HTMLButtonElement | null>(null);
   
   // Row Selection State
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -130,19 +140,30 @@ export function InventoryLayout() {
 
   // Determine current type based on path
   const currentTab = inventoryTabs.find(tab => location.pathname === tab.path) || inventoryTabs[0];
-  const columns = currentTab.type === "servers" ? SERVER_COLUMNS : APP_COLUMNS;
+  const columns = currentTab.type === "servers"
+    ? SERVER_COLUMNS
+    : currentTab.type === "applications"
+      ? APP_COLUMNS
+      : [];
+  const headerCrumb = currentTab.type === "servers"
+    ? "SERVER INVENTORY"
+    : currentTab.type === "applications"
+      ? "APPLICATION INVENTORY"
+      : "EXTERNAL SERVICES";
+  /** Exporting belongs to the Servers and Applications tabs; those two keep their own routes. */
+  const exportType = currentTab.type === "servers" ? "servers" as const : "applications" as const;
 
   // Column Selection State
   const [selectedColumns, setSelectedColumns] = useState<string[]>(columns.map(c => c.key));
 
   useEffect(() => {
     setHeader(
-      ["INVENTORY", currentTab.type === "servers" ? "SERVER INVENTORY" : "APPLICATION INVENTORY"],
+      ["INVENTORY", headerCrumb],
       "Infrastructure Inventory",
       "Manage the expected state of servers and registered applications.",
-      <Server size={20} />
+      currentTab.type === "external-services" ? <Cloud size={20} /> : <Server size={20} />
     );
-  }, [setHeader, currentTab.type]);
+  }, [setHeader, currentTab.type, headerCrumb]);
 
   // Sync columns when tab changes
   useEffect(() => {
@@ -168,6 +189,18 @@ export function InventoryLayout() {
     setIsMoveDialogOpen(false);
     setSelectedIds([]);
   }, [selectionPurpose, currentTab.type, view]);
+
+  // Export mode, move mode and a running "Export all matching rows" end when the External
+  // services tab opens; between Servers and Applications they behave as they do today.
+  useEffect(() => {
+    if (currentTab.type !== "external-services") return;
+    exportAllRun.current?.abort();
+    exportAllRun.current = null;
+    setIsExportingAll(false);
+    setSelectionPurpose(null);
+    setSelectedIds([]);
+    setIsMoveDialogOpen(false);
+  }, [currentTab.type]);
 
   const onRefresh = () => {
     queryClient.invalidateQueries({ queryKey: ["catalog"] });
@@ -266,7 +299,7 @@ export function InventoryLayout() {
       const exportData = selectExportColumns(requestedRows, columns, selectedColumns);
 
       // Step 5: File Generation
-      const baseFileName = exportBaseFileName(currentTab.type);
+      const baseFileName = exportBaseFileName(exportType);
       
       if (exportFormat === "excel") {
         await exportToExcel(exportData, baseFileName);
@@ -300,7 +333,7 @@ export function InventoryLayout() {
     const controller = new AbortController();
     exportAllRun.current = controller;
     setIsExportingAll(true);
-    const resource = currentTab.type;
+    const resource = exportType;
     const columnOptions = columns;
     const format = exportFormat;
 
@@ -374,7 +407,7 @@ export function InventoryLayout() {
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
 
         {/* Left: Tab Switcher */}
-        <div className="flex items-center gap-1 bg-surface border border-border p-1 rounded-xl shrink-0 shadow-sm">
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-1 rounded-xl border border-border bg-surface p-1 shadow-sm">
           {inventoryTabs.map((tab) => (
             <NavLink
               key={tab.path}
@@ -468,6 +501,24 @@ export function InventoryLayout() {
                 </button>
               </div>
             </div>
+          ) : currentTab.type === "external-services" ? (
+            <button
+              type="button"
+              ref={recordServiceButtonRef}
+              onClick={() => {
+                if (canEditInventory) recordServiceOpener.current?.();
+              }}
+              disabled={!canEditInventory}
+              title={!canEditInventory ? "You do not have permission to do this." : "Record service"}
+              className={`px-4 h-9 rounded-lg text-sm font-bold flex items-center gap-2 transition-all ${
+                canEditInventory
+                  ? "bg-primary hover:bg-primary/90 text-primary-foreground shadow-[0_0_24px_oklch(0.62_0.22_25/0.35)] hover:shadow-[0_0_32px_oklch(0.62_0.22_25/0.5)]"
+                  : "bg-primary/40 text-primary-foreground/60 cursor-not-allowed shadow-none"
+              }`}
+            >
+              <Plus size={16} />
+              Record service
+            </button>
           ) : (
             <>
               <div className="flex items-center gap-2">
@@ -584,6 +635,8 @@ export function InventoryLayout() {
             onOpenCreateDc: () => setIsCreateDcOpen(true),
             registerRowEditGuard,
             registerTableFilters,
+            registerRecordService,
+            recordServiceButtonRef,
           }} />
         </div>
       </div>

@@ -23,7 +23,8 @@ test.describe("Administration console", () => {
     await expect(page.getByRole("link", { name: /^inventory$/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /topology map/i })).toBeVisible();
     await expect(page.getByRole("link", { name: /^dependencies$/i })).toBeVisible();
-    await expect(page.getByRole("link", { name: /external services/i })).toBeVisible();
+    // External services is the third tab of Inventory now, not a sidebar entry.
+    await expect(page.getByRole("link", { name: /external services/i })).toHaveCount(0);
   });
 
   test("an ordinary user starts on the inventory page and does not see the administration section", async ({ page }) => {

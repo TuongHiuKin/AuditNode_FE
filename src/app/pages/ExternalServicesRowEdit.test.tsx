@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { MemoryRouter } from "react-router";
+import { MemoryRouter, Route, Routes } from "react-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ExternalServices } from "@/app/pages/ExternalServices";
+import { InventoryLayout } from "@/app/pages/InventoryLayout";
 import { type ExternalService } from "@/features/external-services/api/externalServicesApi";
 
 /**
@@ -69,11 +70,15 @@ const ROW_FIELDS = ["Name", "Type", "Environment", "Provider", "Endpoint", "Prot
 function renderPage() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // A fresh element per call: rerender with the same element object bails out and never reads
-  // pageApi.services again.
+  // pageApi.services again. The page is mounted inside the Inventory page, on its own tab.
   const tree = () => (
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/external-services"]}>
-        <ExternalServices />
+      <MemoryRouter initialEntries={["/inventory/external-services"]}>
+        <Routes>
+          <Route path="/inventory" element={<InventoryLayout />}>
+            <Route path="external-services" element={<ExternalServices />} />
+          </Route>
+        </Routes>
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -87,7 +92,7 @@ function serviceRow(index: number): HTMLElement {
 }
 
 async function openEdit(user: ReturnType<typeof userEvent.setup>, index: number) {
-  await user.click(within(serviceRow(index)).getByRole("button", { name: /^edit/i }));
+  await user.click(within(serviceRow(index)).getByRole("button", { name: /^Edit / }));
 }
 
 beforeEach(() => {
