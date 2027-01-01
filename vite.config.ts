@@ -49,11 +49,30 @@ export default defineConfig({
   } : undefined,
 
   // Vitest configuration
+  // Two projects: the React app suite runs in jsdom with the Testing Library setup, while the
+  // Node-only scripts under scripts/project-scan run in the node environment with no DOM setup.
   test: {
-    globals: true,
-    environment: 'jsdom',
-    setupFiles: ['./src/__tests__/setup.ts'],
-    include: ['src/**/*.{test,spec}.{ts,tsx}'],
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: 'src',
+          globals: true,
+          environment: 'jsdom',
+          setupFiles: ['./src/__tests__/setup.ts'],
+          include: ['src/**/*.{test,spec}.{ts,tsx}'],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: 'scripts',
+          globals: true,
+          environment: 'node',
+          include: ['scripts/project-scan/**/*.test.*'],
+        },
+      },
+    ],
     coverage: {
       provider: 'v8',
       reportsDirectory: 'coverage',
