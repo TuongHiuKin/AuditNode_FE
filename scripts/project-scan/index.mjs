@@ -276,7 +276,7 @@ function missingFileName(text) {
 }
 
 /** Turns a failed Docker call into a short message; raw Docker output is never echoed. */
-function dockerFailure(result, cwd) {
+function dockerFailure(result, cwd, project) {
   if (!result) return "docker compose could not be started.";
   if (result.error) {
     if (result.error.code === "ENOENT") return "Docker was not found on PATH. Install Docker and try again.";
@@ -284,17 +284,21 @@ function dockerFailure(result, cwd) {
     return `docker compose could not be started (${String(result.error.code ?? "error")}).`;
   }
   if (result.status === 0) return null;
-  const text = `${result.stderr ?? ""}\n${result.stdout ?? ""}`.toLowerCase();
+  const rawText = `${result.stderr ?? ""}\n${result.stdout ?? ""}`;
+  const text = rawText.toLowerCase();
   if (DOCKER_DAEMON_PATTERN.test(text) || text.includes("//./pipe/") || text.includes(WINDOWS_PIPE_PREFIX)) {
     return "Docker is not running or cannot be reached. Start Docker and try again.";
   }
+  const projectHint = project
+    ? " --project only picks the project name; the Compose file must still be in this folder."
+    : "";
   if (COMPOSE_PROJECT_MISSING_PATTERN.test(text)) {
-    return `No Docker Compose project was found in ${cwd}. Run the command in the folder that holds the Compose file.`;
+    return `No Docker Compose project was found in ${cwd}. Run the command in the folder that holds the Compose file.${projectHint}`;
   }
-  const missingName = missingFileName(text);
+  const missingName = missingFileName(rawText);
   if (missingName) {
     if (COMPOSE_FILE_NAME_PATTERN.test(missingName)) {
-      return `No Docker Compose project was found in ${cwd}. Run the command in the folder that holds the Compose file.`;
+      return `No Docker Compose project was found in ${cwd}. Run the command in the folder that holds the Compose file.${projectHint}`;
     }
     return `Docker Compose needs the file ${missingName}, which was not found in this project.`;
   }
@@ -318,10 +322,10 @@ function parsePsOutput(stdout) {
 async function readComposeProject(io, project) {
   const projectArgs = project ? ["-p", project] : [];
   const psResult = await io.docker(["compose", ...projectArgs, "ps", "--format", "json"]);
-  const psFailure = dockerFailure(psResult, io.cwd);
+  const psFailure = dockerFailure(psResult, io.cwd, project);
   if (psFailure) return { error: psFailure };
   const configResult = await io.docker(["compose", ...projectArgs, "config", "--format", "json"]);
-  const configFailure = dockerFailure(configResult, io.cwd);
+  const configFailure = dockerFailure(configResult, io.cwd, project);
   if (configFailure) return { error: configFailure };
   let containers;
   try {
