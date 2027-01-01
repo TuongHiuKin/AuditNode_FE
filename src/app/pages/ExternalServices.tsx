@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import axios from "axios";
-import { Cloud, Plus, Search, Trash2, X } from "lucide-react";
+import { Pencil, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
-import { useHeader } from "@/app/hooks/useHeader";
+import { useInventoryContext } from "@/app/pages/InventoryLayout";
+import { useCatalogAccess } from "@/shared/catalog/CatalogAccessContext";
 import {
   EXTERNAL_SERVICE_ENVIRONMENTS,
   EXTERNAL_SERVICE_KINDS,
@@ -12,7 +13,7 @@ import {
   type ExternalServiceInput,
 } from "@/features/external-services/api/externalServicesApi";
 import { useExternalServices } from "@/features/external-services/api/useExternalServices";
-import { useRowEdit } from "@/shared/hooks/useRowEdit";
+import { ROW_SWITCH_NOTICE, useRowEdit } from "@/shared/hooks/useRowEdit";
 import { FieldLabel } from "@/shared/ui/FieldLabel";
 
 type ServiceDraft = Record<
@@ -400,45 +401,74 @@ function ServiceRowEditor({ service, draft, saving, message, onChange, onCancel,
 }
 
 /**
- * Third-party services the owner's catalog depends on. These have no server or
- * deployment of their own — they are recorded so dependency edges can point at
+ * Third-party services the owner's catalog depends on, as the third Inventory tab. These have
+ * no server or deployment of their own — they are recorded so dependency edges can point at
  * something outside the infrastructure.
  */
 export function ExternalServices() {
-  const { setHeader } = useHeader();
+  const { toolbarEl, registerRowEditGuard, registerRecordService, recordServiceButtonRef } = useInventoryContext();
+  const { view } = useCatalogAccess();
+  const mine = view === "mine";
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState<ServiceDraft>(EMPTY_DRAFT);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
-  const recordButtonRef = useRef<HTMLButtonElement>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const hadDialogOpen = useRef(false);
-  const { services, status, create, update, remove } = useExternalServices(search);
+  const { services, status, create, update, remove } = useExternalServices(search, { enabled: mine });
 
   const firstFieldId = useCallback((id: string) => `row-${id}-name`, []);
   const editButtonId = useCallback((id: string) => `edit-${id}`, []);
-  const { editor, message, open, change, cancel, save, onKeyDown } = useRowEdit<ExternalService, ServiceDraft>({
+  const { editor, dirty, message, open, change, cancel, save, onKeyDown } = useRowEdit<ExternalService, ServiceDraft>({
     toDraft,
     firstFieldId,
     editButtonId,
   });
 
-  useEffect(() => {
-    setHeader(
-      ["INFRASTRUCTURE", "EXTERNAL SERVICES"],
-      "External services",
-      "Third-party services this catalog depends on.",
-      <Cloud size={20} />,
-    );
-  }, [setHeader]);
-
-  // The focus moves to Name when the dialog opens and back to its button when it closes.
+  // The focus moves to Name when the dialog opens and back to the top row's button when it closes.
   useEffect(() => {
     if (dialogOpen) nameInputRef.current?.focus();
-    else if (hadDialogOpen.current) recordButtonRef.current?.focus();
+    else if (hadDialogOpen.current) recordServiceButtonRef.current?.focus();
     hadDialogOpen.current = dialogOpen;
-  }, [dialogOpen]);
+  }, [dialogOpen, recordServiceButtonRef]);
+
+  // The top row's Record service button opens this tab's dialog.
+  useEffect(() => {
+    registerRecordService(() => {
+      setCreateError(null);
+      setDraft(EMPTY_DRAFT);
+      setDialogOpen(true);
+    });
+    return () => registerRecordService(null);
+  }, [registerRecordService]);
+
+  // Shared with me keeps no dialog or open row: the switch closes both so a return to My
+  // catalog starts from the closed state instead of bringing the old edit back.
+  useEffect(() => {
+    if (mine) return;
+    setDialogOpen(false);
+    setDraft(EMPTY_DRAFT);
+    setCreateError(null);
+    setNotice(null);
+    cancel();
+  }, [mine, cancel]);
+
+  // A changed row holds a tab click back with the existing notice, like the other tabs.
+  useEffect(() => {
+    const openId = editor?.row.id ?? null;
+    if (!openId) {
+      registerRowEditGuard(null);
+      return;
+    }
+    registerRowEditGuard(() => {
+      if (!dirty) return false;
+      setNotice(ROW_SWITCH_NOTICE);
+      return true;
+    });
+    return () => registerRowEditGuard(null);
+  }, [editor?.row.id, dirty, registerRowEditGuard]);
 
   const submitRow = useCallback(
     async (service: ExternalService, rowDraft: ServiceDraft) => {
@@ -451,13 +481,13 @@ export function ExternalServices() {
   );
 
   const startRowEdit = (service: ExternalService) => {
+    setNotice(null);
     open(service, { commit: submitRow, describeError: describeSaveError });
   };
 
-  const openDialog = () => {
-    setCreateError(null);
-    setDraft(EMPTY_DRAFT);
-    setDialogOpen(true);
+  const changeDraft = (patch: Partial<ServiceDraft>) => {
+    setNotice(null);
+    change(patch);
   };
 
   /** Closing empties the form; it waits while the request runs. */
@@ -505,137 +535,145 @@ export function ExternalServices() {
     }
   };
 
+  const rowMessage = message ?? notice;
+
+  const searchBox = (
+    <label className="relative w-full min-w-0 sm:w-[20rem] sm:shrink-0">
+      <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
+      <span className="sr-only">Search external services</span>
+      <input
+        aria-label="Search external services"
+        placeholder="Search name, kind or provider"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+        className="h-9 w-full min-w-0 rounded-lg border border-border bg-surface pl-9 pr-3 text-sm"
+      />
+    </label>
+  );
+
   return (
-    <div className="flex flex-col gap-5 bg-background p-8">
-      <h1 className="sr-only">External services</h1>
+    <>
+      {toolbarEl && createPortal(searchBox, toolbarEl)}
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <h1 className="sr-only">External services</h1>
 
-      <div className="flex w-full min-w-0 shrink-0 flex-wrap items-center justify-between gap-3">
-        <label className="relative w-full min-w-0 sm:w-[20rem] sm:shrink-0">
-          <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
-          <span className="sr-only">Search external services</span>
-          <input
-            aria-label="Search external services"
-            placeholder="Search name, kind or provider"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            className="h-9 w-full min-w-0 rounded-lg border border-border bg-surface pl-9 pr-3 text-sm"
+        {dialogOpen && (
+          <RecordServiceDialog
+            draft={draft}
+            error={createError}
+            submitting={creating}
+            nameRef={nameInputRef}
+            onChange={(patch) => {
+              setCreateError(null);
+              setDraft((current) => ({ ...current, ...patch }));
+            }}
+            onClose={closeDialog}
+            onSubmit={(event) => void submit(event)}
           />
-        </label>
+        )}
 
-        <button
-          type="button"
-          ref={recordButtonRef}
-          onClick={openDialog}
-          className="ml-auto flex h-9 shrink-0 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-bold text-primary-foreground shadow-[0_0_24px_oklch(0.62_0.22_25/0.35)] transition-all hover:bg-primary/90 hover:shadow-[0_0_32px_oklch(0.62_0.22_25/0.5)]"
-        >
-          <Plus size={16} />
-          Record service
-        </button>
+        {!mine ? (
+          <p className="p-6 text-sm text-muted-foreground">
+            External services are not shared. Switch to My catalog to manage yours.
+          </p>
+        ) : (
+          <>
+            {status === "pending" && <p className="p-6 text-sm text-muted-foreground">Loading…</p>}
+            {status === "error" && (
+              <p className="p-6 text-sm text-destructive">External services could not be loaded.</p>
+            )}
+            {status === "success" && services.length === 0 && editor === null && (
+              <p className="p-6 text-sm text-muted-foreground">
+                No external services recorded yet. Add the third-party systems your applications call.
+              </p>
+            )}
+
+            {(services.length > 0 || editor !== null) && (
+              <div className="min-h-0 flex-1 overflow-auto">
+                <table className="w-full min-w-[52rem] border-collapse text-left text-sm">
+                  <thead className="sticky top-0 z-10 bg-panel shadow-sm outline outline-1 outline-border outline-offset-[-1px]">
+                    <tr className="text-left">
+                      <th className="px-4 py-3 font-label text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Name</th>
+                      <th className="px-4 py-3 font-label text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Type</th>
+                      <th className="px-4 py-3 font-label text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Endpoint</th>
+                      <th className="px-4 py-3 font-label text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Provider</th>
+                      <th className="px-4 py-3 font-label text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Environment</th>
+                      <th className="whitespace-nowrap px-4 py-3 font-label text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Used by</th>
+                      <th className="px-4 py-3" aria-label="Actions" />
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border/50">
+                    {/* An open row stays on screen even when the loaded list no longer holds it. */}
+                    {editor && !services.some((service) => service.id === editor.row.id) && (
+                      <ServiceRowEditor
+                        key={editor.row.id}
+                        service={editor.row}
+                        draft={editor.draft}
+                        saving={editor.saving}
+                        message={rowMessage}
+                        onChange={changeDraft}
+                        onCancel={cancel}
+                        onSave={() => void save()}
+                        onKeyDown={onKeyDown}
+                      />
+                    )}
+                    {services.map((service) =>
+                      editor?.row.id === service.id ? (
+                        <ServiceRowEditor
+                          key={service.id}
+                          service={editor.row}
+                          draft={editor.draft}
+                          saving={editor.saving}
+                          message={rowMessage}
+                          onChange={changeDraft}
+                          onCancel={cancel}
+                          onSave={() => void save()}
+                          onKeyDown={onKeyDown}
+                        />
+                      ) : (
+                        <tr key={service.id} className="border-b border-border/50">
+                          <td className="px-4 py-3 font-medium text-foreground">{service.name}</td>
+                          <td className="px-4 py-3 text-muted-foreground">{service.kind}</td>
+                          <td className="px-4 py-3 text-muted-foreground">
+                            {service.endpoint ?? "—"}
+                            {service.port ? `:${service.port}` : ""}
+                          </td>
+                          <td className="px-4 py-3 text-muted-foreground">{service.provider ?? "—"}</td>
+                          <td className="px-4 py-3 text-muted-foreground">{service.environment}</td>
+                          <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                            {service.dependentApplicationCount} app(s)
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="flex justify-end gap-2">
+                              <button
+                                type="button"
+                                id={editButtonId(service.id)}
+                                onClick={() => startRowEdit(service)}
+                                aria-label={`Edit ${service.name}`}
+                                className="rounded-lg border border-border p-1.5 text-muted-foreground transition-colors hover:bg-surface-hover hover:text-foreground"
+                              >
+                                <Pencil size={14} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => confirmDelete(service)}
+                                aria-label={`Delete ${service.name}`}
+                                className="rounded-lg border border-border p-1.5 text-destructive transition-colors hover:bg-surface-hover"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ),
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </>
+        )}
       </div>
-
-      {dialogOpen && (
-        <RecordServiceDialog
-          draft={draft}
-          error={createError}
-          submitting={creating}
-          nameRef={nameInputRef}
-          onChange={(patch) => {
-            setCreateError(null);
-            setDraft((current) => ({ ...current, ...patch }));
-          }}
-          onClose={closeDialog}
-          onSubmit={(event) => void submit(event)}
-        />
-      )}
-
-      {status === "pending" && <p className="text-sm text-muted-foreground">Loading…</p>}
-      {status === "error" && <p className="text-sm text-destructive">External services could not be loaded.</p>}
-      {status === "success" && services.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          No external services recorded yet. Add the third-party systems your applications call.
-        </p>
-      )}
-
-      {(services.length > 0 || editor !== null) && (
-        <div className="w-full min-w-0 overflow-x-auto">
-          <table className="w-full min-w-[640px] border-collapse text-sm">
-            <thead>
-              <tr className="border-b border-border text-left text-muted-foreground">
-                <th className="py-2">Name</th>
-                <th className="py-2">Type</th>
-                <th className="py-2">Endpoint</th>
-                <th className="py-2">Provider</th>
-                <th className="py-2">Environment</th>
-                <th className="py-2 whitespace-nowrap">Used by</th>
-                <th className="py-2" aria-label="Actions" />
-              </tr>
-            </thead>
-            <tbody>
-              {/* An open row stays on screen even when the loaded list no longer holds it. */}
-              {editor && !services.some((service) => service.id === editor.row.id) && (
-                <ServiceRowEditor
-                  key={editor.row.id}
-                  service={editor.row}
-                  draft={editor.draft}
-                  saving={editor.saving}
-                  message={message}
-                  onChange={change}
-                  onCancel={cancel}
-                  onSave={() => void save()}
-                  onKeyDown={onKeyDown}
-                />
-              )}
-              {services.map((service) =>
-                editor?.row.id === service.id ? (
-                  <ServiceRowEditor
-                    key={service.id}
-                    service={editor.row}
-                    draft={editor.draft}
-                    saving={editor.saving}
-                    message={message}
-                    onChange={change}
-                    onCancel={cancel}
-                    onSave={() => void save()}
-                    onKeyDown={onKeyDown}
-                  />
-                ) : (
-                  <tr key={service.id} className="border-b border-border/50">
-                    <td className="py-2 font-medium">{service.name}</td>
-                    <td className="py-2">{service.kind}</td>
-                    <td className="py-2 text-muted-foreground">
-                      {service.endpoint ?? "—"}
-                      {service.port ? `:${service.port}` : ""}
-                    </td>
-                    <td className="py-2">{service.provider ?? "—"}</td>
-                    <td className="py-2">{service.environment}</td>
-                    <td className="py-2 whitespace-nowrap">{service.dependentApplicationCount} app(s)</td>
-                    <td className="py-2">
-                      <div className="flex justify-end gap-2">
-                        <button
-                          type="button"
-                          id={editButtonId(service.id)}
-                          onClick={() => startRowEdit(service)}
-                          className="rounded border border-border px-2 py-1"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => confirmDelete(service)}
-                          aria-label={`Delete ${service.name}`}
-                          className="rounded border border-border px-2 py-1 text-destructive"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ),
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+    </>
   );
 }

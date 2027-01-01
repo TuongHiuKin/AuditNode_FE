@@ -9,12 +9,13 @@ import {
 
 const QUERY_KEY = ["external-services"] as const;
 
-export function useExternalServices(search: string) {
+export function useExternalServices(search: string, options: { enabled?: boolean } = {}) {
   const queryClient = useQueryClient();
 
   const query = useQuery({
     queryKey: [...QUERY_KEY, search],
     queryFn: () => fetchExternalServices(search || undefined),
+    enabled: options.enabled ?? true,
   });
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: QUERY_KEY });

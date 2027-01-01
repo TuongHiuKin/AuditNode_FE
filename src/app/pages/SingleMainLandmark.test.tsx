@@ -100,11 +100,6 @@ describe("single main landmark inside the Layout", () => {
     expect(screen.getAllByRole("main")).toHaveLength(1);
   });
 
-  it("ExternalServices at its inventory address renders exactly one main landmark inside the Layout", () => {
-    renderInLayout("/inventory/external-services", "/inventory/external-services", <ExternalServices />);
-    expect(screen.getAllByRole("main")).toHaveLength(1);
-  });
-
   it("ExternalServices on its third Inventory tab renders exactly one main landmark", () => {
     renderInventoryRoute("/inventory/external-services", <ExternalServices />);
     expect(screen.getAllByRole("main")).toHaveLength(1);
