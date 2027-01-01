@@ -11,7 +11,16 @@ const ports = {
   E2E_FRONTEND_PORT: "21173",
   E2E_FRONTEND_IMAGE_PORT: "21174",
 };
-const env = { ...process.env, ...ports, E2E_SIM_SUFFIX: suffix };
+// The addresses of this run's own stack, and the flag that stops Playwright starting a second
+// dev server. They follow process.env in the child environment, so they win over the shell and
+// over a slot file, and the run can never test another stack.
+const ownStack = {
+  E2E_FRONTEND_URL: `http://127.0.0.1:${ports.E2E_FRONTEND_PORT}`,
+  E2E_BACKEND_URL: `http://127.0.0.1:${ports.E2E_BACKEND_PORT}`,
+  E2E_BACKEND_PEER_URL: `http://127.0.0.1:${ports.E2E_BACKEND_PEER_PORT}`,
+  E2E_SKIP_WEBSERVER: "1",
+};
+const env = { ...process.env, ...ports, ...ownStack, E2E_SIM_SUFFIX: suffix };
 const project = "auditnode-sim";
 
 function docker(args) {
@@ -45,8 +54,8 @@ try {
   docker(["compose", "-p", project, "-f", "e2e/stack/docker-compose.yml",
     "-f", "e2e/simulated/backend-probe.override.yml", "up", "-d", "--build", "--force-recreate", ...services]);
 
-  await waitFor("http://127.0.0.1:21000/health/ready", "backend");
-  await waitFor("http://127.0.0.1:21173/", "frontend");
+  await waitFor(`${ownStack.E2E_BACKEND_URL}/health/ready`, "backend");
+  await waitFor(`${ownStack.E2E_FRONTEND_URL}/`, "frontend");
 
   execFileSync("node", ["e2e/simulated/seed.mjs"], { stdio: "inherit", env });
 
