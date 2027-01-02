@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
 import apiClient, { type Schemas } from "@/shared/api/client";
 import { API_ENDPOINTS } from "@/config/endpoints";
@@ -74,6 +74,44 @@ interface PortEntry {
   applicationName: string;
   port: ProbeStatus | null;
 }
+
+type Tone = "danger" | "warning" | "success" | "muted";
+
+const TONE_DOT: Record<Tone, string> = {
+  danger: "bg-danger",
+  warning: "bg-warning",
+  success: "bg-success",
+  muted: "bg-muted-foreground/50",
+};
+
+const TONE_TEXT: Record<Tone, string> = {
+  danger: "text-danger",
+  warning: "text-warning",
+  success: "text-success",
+  muted: "text-muted-foreground",
+};
+
+const TONE_PILL: Record<Tone, string> = {
+  danger: "border-danger/30 bg-danger/10",
+  warning: "border-warning/30 bg-warning/10",
+  success: "border-success/30 bg-success/10",
+  muted: "border-border bg-surface",
+};
+
+const VERDICT_TONE: Record<SystemVerdict, Tone> = {
+  Down: "danger",
+  "Partly down": "warning",
+  "Not enough data": "muted",
+  Working: "success",
+};
+
+const PORT_TONE: Record<PortGroup, Tone> = {
+  failing: "danger",
+  "without-recent": "muted",
+  working: "success",
+  "not-monitored": "muted",
+  "no-port": "muted",
+};
 
 function isProjectLabel(label: CatalogLabel): boolean {
   return label.kind === "business" && label.key.toLowerCase() === PROJECT_LABEL_KEY;
@@ -173,6 +211,13 @@ function stateWords(entry: PortEntry): string {
   }
 }
 
+/** Latency is shown only when the port has a fresh result that measured one. */
+function showsLatency(entry: PortEntry): boolean {
+  if (!entry.port) return false;
+  if (entry.group === "without-recent" || entry.group === "not-monitored") return false;
+  return entry.port.latencyMs !== null && entry.port.latencyMs !== undefined;
+}
+
 function dependentsOf(
   portMappingId: string,
   connections: readonly ConnectionDto[],
@@ -223,6 +268,7 @@ function SystemsError({ message, onRetry }: { message: string; onRetry: () => vo
 
 export function Systems() {
   const access = useCatalogAccess();
+  const queryClient = useQueryClient();
   const snapshot = useSyncExternalStore(
     subscribeToProbeStatuses,
     getProbeStatusSnapshot,
@@ -234,10 +280,23 @@ export function Systems() {
 
   const catalogEnabled = access.view === "mine" || access.sharedEnabled;
 
+  // Both queries sit under `catalog` so an inventory change (a scan, a deletion) invalidates them,
+  // and they are stale at once so opening the page reads them again.
+  const catalogKey = useMemo(
+    () => ["catalog", "system-health", access.principalId, access.view, "catalog"],
+    [access.principalId, access.view],
+  );
+  const mapKey = useMemo(
+    () => ["catalog", "system-health", access.principalId, access.view, "map"],
+    [access.principalId, access.view],
+  );
+
   const catalogQuery = useQuery<CatalogSnapshot>({
-    queryKey: ["system-health", access.principalId, access.view, "catalog"],
+    queryKey: catalogKey,
     enabled: catalogEnabled,
     retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     queryFn: async ({ signal }) => {
       const [applications, labels] = await Promise.all([
         fetchAllCatalogRows("applications", {
@@ -258,9 +317,11 @@ export function Systems() {
   });
 
   const mapQuery = useQuery<DependencyMapData>({
-    queryKey: ["system-health", access.principalId, access.view, "map"],
+    queryKey: mapKey,
     enabled: catalogEnabled,
     retry: false,
+    staleTime: 0,
+    refetchOnWindowFocus: true,
     queryFn: async ({ signal }) => {
       const response = await apiClient.get<DependencyMapData>(API_ENDPOINTS.TOPOLOGY.MAP, { signal });
       return response.data ?? { connections: [] };
@@ -300,6 +361,10 @@ export function Systems() {
         stop();
       } else {
         void loadProbeStatuses().catch(() => undefined);
+        // The tab may have been away while the inventory changed: read the systems again and
+        // keep the shown ones on screen while the requests run.
+        void queryClient.refetchQueries({ queryKey: catalogKey }).catch(() => undefined);
+        void queryClient.refetchQueries({ queryKey: mapKey }).catch(() => undefined);
         start();
       }
     };
@@ -310,7 +375,7 @@ export function Systems() {
       stop();
       document.removeEventListener("visibilitychange", handleVisibility);
     };
-  }, [catalogEnabled]);
+  }, [catalogEnabled, catalogKey, mapKey, queryClient]);
 
   // Time passing alone can turn a verdict: wake up just after the next result leaves the window,
   // and catch the clock up when the status list changed after a quiet spell.
@@ -333,7 +398,10 @@ export function Systems() {
   const applications = catalogQuery.data?.applications ?? [];
   const labels = catalogQuery.data?.labels ?? [];
   const connections = mapQuery.data?.connections ?? [];
-  const mapFailed = mapQuery.isError;
+  const hasCatalogData = catalogQuery.data !== undefined;
+  const catalogOutOfDate = catalogQuery.isError && hasCatalogData;
+  // A failed map reload keeps the dependents that were already loaded.
+  const mapFailed = mapQuery.isError && mapQuery.data === undefined;
 
   const applicationNameById = new Map<string, string>();
   for (const app of applications) {
@@ -350,6 +418,8 @@ export function Systems() {
       const ports = snapshot.rows.filter((row) => appIds.has(row.applicationId));
       return { label, applications: apps, ports, summary: systemVerdict(ports, now) };
     })
+    // A label whose applications were all deleted is not a system any more.
+    .filter((system) => system.applications.length > 0)
     .sort(compareSystems);
 
   const statusUnavailable = statusSettled && snapshot.loadedAt === null && snapshot.stale;
@@ -357,7 +427,7 @@ export function Systems() {
 
   if (catalogQuery.isPending && !catalogQuery.isError) return <SystemsLoading />;
   if (!statusSettled) return <SystemsLoading />;
-  if (catalogQuery.isError) {
+  if (catalogQuery.isError && !hasCatalogData) {
     return (
       <SystemsError
         message="The catalog could not be loaded."
@@ -371,10 +441,30 @@ export function Systems() {
     return <SystemsError message="The status list could not be loaded." onRetry={reloadStatuses} />;
   }
 
+  const catalogOutOfDateBanner = catalogOutOfDate ? (
+    <div
+      role="status"
+      className="flex min-w-0 flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-xs text-foreground"
+    >
+      <span>The catalog is out of date.</span>
+      <button
+        type="button"
+        onClick={() => {
+          void catalogQuery.refetch();
+          void mapQuery.refetch();
+        }}
+        className="rounded-md border border-border bg-panel px-2 py-1 text-xs font-medium text-foreground hover:bg-surface-hover"
+      >
+        Try again
+      </button>
+    </div>
+  ) : null;
+
   if (systems.length === 0) {
     return (
       <div className="min-w-0 max-w-full space-y-2 p-4 md:p-6">
         <h1 className="text-lg font-semibold text-foreground">Systems</h1>
+        {catalogOutOfDateBanner}
         <p className="text-sm text-muted-foreground">
           No project label yet. Run the scan command{" "}
           <code className="rounded bg-surface px-1 py-0.5 font-label text-foreground">
@@ -406,6 +496,8 @@ export function Systems() {
         </p>
       </header>
 
+      {catalogOutOfDateBanner}
+
       {statusStale && (
         <div
           role="status"
@@ -427,6 +519,7 @@ export function Systems() {
           const open = expanded.has(system.label.id);
           const panelId = `system-panel-${system.label.id}`;
           const entries = open ? buildPortEntries(system, now) : [];
+          const verdictTone = VERDICT_TONE[system.summary.verdict];
 
           return (
             <li key={system.label.id} className="min-w-0 rounded-xl border border-border bg-panel">
@@ -445,7 +538,15 @@ export function Systems() {
                   )}
                   <span className="truncate">{system.label.value}</span>
                 </span>
-                <span className="rounded-full border border-border px-2 py-0.5 text-xs font-semibold text-foreground">
+                <span
+                  data-verdict={system.summary.verdict}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold ${TONE_PILL[verdictTone]} ${TONE_TEXT[verdictTone]}`}
+                >
+                  <span
+                    data-tone-dot=""
+                    aria-hidden="true"
+                    className={`inline-block size-1.5 rounded-full ${TONE_DOT[verdictTone]}`}
+                  />
                   {system.summary.verdict}
                 </span>
                 <span className="text-xs text-muted-foreground">
@@ -486,15 +587,27 @@ export function Systems() {
                                   {port.serverIpAddress || "No IP address"}
                                 </span>
                                 <span className="font-label text-foreground">{port.portNumber}</span>
-                                <span className="font-semibold text-foreground">{stateWords(entry)}</span>
-                                <span className="font-label text-muted-foreground">
-                                  {describeLatency(port.latencyMs)}
+                                <span
+                                  data-port-state={stateWords(entry)}
+                                  className={`inline-flex items-center gap-1.5 font-semibold ${TONE_TEXT[PORT_TONE[entry.group]]}`}
+                                >
+                                  <span
+                                    data-tone-dot=""
+                                    aria-hidden="true"
+                                    className={`inline-block size-1.5 rounded-full ${TONE_DOT[PORT_TONE[entry.group]]}`}
+                                  />
+                                  {stateWords(entry)}
                                 </span>
+                                {showsLatency(entry) && (
+                                  <span className="font-label text-muted-foreground">
+                                    {describeLatency(port.latencyMs)}
+                                  </span>
+                                )}
                                 <span className="text-muted-foreground">
                                   {describeCheckedAt(port.checkedAt, now)}
                                 </span>
                                 {entry.group === "failing" && (
-                                  <span className="font-label text-danger">
+                                  <span className="text-danger">
                                     {port.changedAt
                                       ? `down since ${new Date(port.changedAt).toLocaleString()}`
                                       : "down since unknown"}
