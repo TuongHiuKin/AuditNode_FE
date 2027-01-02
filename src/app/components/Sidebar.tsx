@@ -17,6 +17,7 @@ const infrastructureSection = {
   group: "Infrastructure",
   items: [
     { name: "Inventory", path: "/inventory", icon: Server },
+    { name: "Systems", path: "/systems", icon: Activity },
     { name: "Topology Map", path: "/topology", icon: Network },
     { name: "Dependencies", path: "/dependency-manager", icon: Workflow },
   ],
