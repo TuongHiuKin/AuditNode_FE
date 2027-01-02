@@ -34,7 +34,11 @@ interface ErrorResponse {
   errors?: unknown;
 }
 
-export const API_BASE = import.meta.env.VITE_API_BASE_URL || "https://localhost:7126";
+// A production build calls the API on the origin that served the page unless the build set an
+// address; the development server keeps calling the local API.
+export const API_BASE =
+  import.meta.env.VITE_API_BASE_URL ||
+  (import.meta.env.PROD ? window.location.origin : "https://localhost:7126");
 const AUTH_REFRESH_EXCLUSIONS = new Set([
   "/api/v1/auth/login",
   "/api/v1/auth/register",

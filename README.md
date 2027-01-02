@@ -36,6 +36,10 @@ npm.cmd run sync-api:check
 
 CI uploads the Vitest JUnit report and command logs on every run. Docker image publication depends on the complete test, typecheck, pinned-contract and production-build gate.
 
+## API origin
+
+`VITE_API_BASE_URL` is a build value and `API_ORIGIN` is read by nginx when the container starts; both stay empty when the API is served from the same origin as this frontend. Set `VITE_API_BASE_URL` (`docker build --build-arg VITE_API_BASE_URL=https://api.example.com .`) for a deployment whose API lives on another host, and `API_ORIGIN` to allow that host in the Content-Security-Policy `connect-src`. A production build without `VITE_API_BASE_URL` calls the origin that served the page; `npm run dev` keeps `https://localhost:7126`.
+
 ## Project scan command
 
 `scripts/project-scan/index.mjs` is a Node 24 command without extra dependencies. Run it in the folder of a Docker Compose project to see which part runs on which published port; with an AuditNode account it previews the scan and adds it after a `y`.
