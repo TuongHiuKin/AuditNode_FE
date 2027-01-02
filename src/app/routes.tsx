@@ -13,6 +13,8 @@ const Inventory = lazy(() => import("@/app/pages/Inventory")
   .then((module) => ({ default: module.Inventory })));
 const Topology = lazy(() => import("@/app/pages/Topology")
   .then((module) => ({ default: module.Topology })));
+const Systems = lazy(() => import("@/app/pages/Systems")
+  .then((module) => ({ default: module.Systems })));
 const DependencyManager = lazy(() => import("@/app/pages/Dependency")
   .then((module) => ({ default: module.DependencyManager })));
 const AdminUsers = lazy(() => import("@/app/pages/AdminUsers").then((module) => ({ default: module.AdminUsers })));
@@ -67,6 +69,7 @@ export const router = createBrowserRouter([
         ],
       },
       { path: "topology", element: lazyRoute(<Topology />) },
+      { path: "systems", element: lazyRoute(<Systems />) },
       { path: "dependency-manager", element: lazyRoute(<DependencyManager />) },
       { path: "external-services", element: <Navigate to="/inventory/external-services" replace /> },
       { path: "admin/overview", element: <ProtectedRoute allowedRoles={["SystemAdmin"]}>{lazyRoute(<AdminOverview />)}</ProtectedRoute> },

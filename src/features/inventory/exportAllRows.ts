@@ -25,7 +25,7 @@ export interface CatalogWalkRequest {
  * list order. A cursor that repeats, or a page that claims a next page without a cursor, throws
  * instead of looping forever; an aborted signal stops the walk between pages.
  */
-export async function fetchAllCatalogRows<T extends "servers" | "applications">(
+export async function fetchAllCatalogRows<T extends "servers" | "applications" | "labels">(
   resource: T,
   request: CatalogWalkRequest,
 ): Promise<CatalogResourceType<T>[]> {
