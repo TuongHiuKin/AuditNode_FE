@@ -83,6 +83,23 @@ export function containerNetworks(service: string): Array<{ network: string; add
     .filter((entry) => entry.network.length > 0 && entry.address.length > 0);
 }
 
+/** The container port a service publishes on `hostPort` (e.g. "8443" -> "443"), when it does. */
+export function containerPortFor(service: string, hostPort: string): string | null {
+  const output = dockerOrThrow([
+    "inspect",
+    deployContainer(service),
+    "--format",
+    "{{range $port, $bindings := .NetworkSettings.Ports}}{{range $bindings}}{{$port}} {{.HostPort}}{{println}}{{end}}{{end}}",
+  ]);
+  for (const line of output.split(/\r?\n/)) {
+    const [containerPort, mappedHostPort] = line.trim().split(/\s+/);
+    if (mappedHostPort !== hostPort) continue;
+    const number = containerPort.split("/")[0];
+    if (/^\d+$/.test(number)) return number;
+  }
+  return null;
+}
+
 /** Signs in through the HTTPS origin as the bootstrap administrator. */
 export async function signIn(page: Page): Promise<void> {
   const credentials = actor("systemAdmin");

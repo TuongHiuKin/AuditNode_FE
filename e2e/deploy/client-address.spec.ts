@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { containerNetworks, dockerOrThrow } from "./stack";
+import { containerNetworks, containerPortFor, dockerOrThrow } from "./stack";
 
 const RESOLVE_SHARE_LINK = "/api/v1/share-links/resolve";
 const INVALID_BODY = JSON.stringify({ token: "not-a-share-token" });
@@ -10,24 +10,33 @@ const INVALID_BODY = JSON.stringify({ token: "not-a-share-token" });
  * X-Forwarded-For or CF-Connecting-IP header: spending that budget under those claims must keep
  * it spent, while another container of the stack, arriving through the same proxy, has its own.
  */
-test("a client-sent X-Forwarded-For or CF-Connecting-IP does not change the address the API sees", async ({ request }) => {
+test("a client-sent X-Forwarded-For or CF-Connecting-IP does not change the address the API sees", async ({ request, baseURL }) => {
+  expect(baseURL, "the deploy project runs against a base URL").toBeTruthy();
+  const site = new URL(baseURL!);
+  const sitePort = site.port || (site.protocol === "https:" ? "443" : "80");
+
   const attempt = async (headers: Record<string, string>) => (
     await request.post(RESOLVE_SHARE_LINK, { headers, data: { token: "not-a-share-token" } })
   ).status();
 
+  // The same request from another container of the stack, through the proxy: the connection goes
+  // to the proxy's address on the shared network while the HTTP Host stays the one of the origin,
+  // so routing and host filtering see a normal request from a second client address.
   const fromAnotherContainer = () => {
     const backendNetworks = containerNetworks("backend");
     const shared = containerNetworks("proxy").find((proxy) =>
       backendNetworks.some((backend) => backend.network === proxy.network),
     );
     if (!shared) throw new Error("the proxy and the backend share no network");
+    const internalPort = containerPortFor("proxy", sitePort) ?? "443";
     const output = dockerOrThrow([
       "run", "--rm", "--network", shared.network, "curlimages/curl:8.12.1",
       "--silent", "--output", "/dev/null", "--write-out", "%{http_code}",
       "--insecure", "--request", "POST",
       "--header", "Content-Type: application/json",
       "--data", INVALID_BODY,
-      `https://${shared.address}${RESOLVE_SHARE_LINK}`,
+      "--connect-to", `${site.hostname}:${sitePort}:${shared.address}:${internalPort}`,
+      `${site.origin}${RESOLVE_SHARE_LINK}`,
     ]);
     return Number(output.trim());
   };
@@ -47,11 +56,10 @@ test("a client-sent X-Forwarded-For or CF-Connecting-IP does not change the addr
       cfConnectingIp: await attempt({ "CF-Connecting-IP": "198.51.100.78" }),
       anotherContainer: fromAnotherContainer(),
     };
-    if (probe.xff === 429 && probe.cfConnectingIp === 429 && probe.anotherContainer !== 429) break;
+    if (probe.xff === 429 && probe.cfConnectingIp === 429 && probe.anotherContainer === 404) break;
   }
 
   expect(probe.xff, "a second claimed X-Forwarded-For shares the spent budget").toBe(429);
   expect(probe.cfConnectingIp, "a client-sent CF-Connecting-IP is ignored in the local variant").toBe(429);
-  expect(probe.anotherContainer, "another container through the same proxy is not throttled").not.toBe(429);
-  expect(probe.anotherContainer, "the proxy reached the API for the other container").toBeLessThan(500);
+  expect(probe.anotherContainer, "another container through the same proxy has its own budget").toBe(404);
 });
