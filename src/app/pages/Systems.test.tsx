@@ -235,6 +235,44 @@ describe("Systems page", () => {
     );
   });
 
+  it("says how many ports answer and how many are not monitored on the system row", async () => {
+    const project = projectLabel("label-Apollo", "Apollo");
+    const app = catalogApp("app-apollo", "Apollo API", { labels: [{ key: "project", value: "Apollo" }] });
+    const upOne = probeFor(app, { portMappingId: "port-up-1", portNumber: 8080 });
+    const upTwo = probeFor(app, { portMappingId: "port-up-2", portNumber: 8081 });
+    const upThree = probeFor(app, { portMappingId: "port-up-3", portNumber: 8082 });
+    const down = probeFor(app, {
+      portMappingId: "port-down",
+      portNumber: 8083,
+      status: "DOWN",
+      latencyMs: null,
+      changedAt: checkedAtAgo(RECENT),
+    });
+    const off = probeFor(app, {
+      portMappingId: "port-off",
+      portNumber: 8084,
+      probeEnabled: false,
+      status: "DOWN",
+      latencyMs: null,
+      checkedAt: checkedAtAgo(OLD),
+      changedAt: checkedAtAgo(OLD),
+    });
+
+    setup({
+      labels: [project],
+      applications: [serving(app, [upOne, upTwo, upThree, down, off])],
+      probeStatuses: [upOne, upTwo, upThree, down, off],
+    });
+
+    renderSystemsPage(Systems);
+    await waitFor(() => expect(systemToggles(/Apollo/)).toHaveLength(1), SETTLE);
+
+    const toggle = systemToggles(/Apollo/)[0];
+    expect(toggle).toHaveTextContent("Partly down");
+    expect(toggle).toHaveTextContent("3 of 4 ports answer");
+    expect(toggle).toHaveTextContent("1 not monitored");
+  });
+
   it("takes a project label in any letter case and ignores other business labels", async () => {
     const project: ReturnType<typeof projectLabel> = { ...projectLabel("label-upper", "Apollo"), key: "Project" };
     const team = businessLabel("label-team", "team", "platform");

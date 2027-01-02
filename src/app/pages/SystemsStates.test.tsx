@@ -198,7 +198,13 @@ describe("Systems page states", () => {
     expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
     const text = document.body.textContent ?? "";
     expect(text).toMatch(/out of date/i);
-    expect(text).not.toMatch(/\bWorking\b/);
+    expect(systemToggles(/Apollo/)[0]).toHaveTextContent("Working");
+
+    await advanceTimers(5 * 60 * 1000);
+
+    expect(screen.getByRole("button", { name: /try again/i })).toBeInTheDocument();
+    expect(document.body.textContent ?? "").toMatch(/out of date/i);
+    expect(systemToggles(/Apollo/)[0]).toHaveTextContent("Not enough data");
   });
 
   it("keeps the systems and hides the dependents with a note when only the map request fails", async () => {
