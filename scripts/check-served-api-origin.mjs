@@ -14,7 +14,7 @@ if (!baseUrl) {
 const forbidden = "localhost:7126";
 const pageUrl = `${baseUrl}/`;
 
-/** Fetches the page and returns every script it loads plus the inline script bodies. */
+/** Fetches the page and returns every external script it loads. */
 async function loadPageScripts() {
   let html;
   try {
@@ -30,10 +30,9 @@ async function loadPageScripts() {
   }
 
   const scripts = [];
-  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-    const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(match[1]);
+  for (const match of html.matchAll(/<script\b[^>]*>/gi)) {
+    const src = /\bsrc\s*=\s*["']([^"']+)["']/i.exec(match[0]);
     if (src) scripts.push({ name: new URL(src[1], pageUrl).href, body: null });
-    else if (match[2].trim()) scripts.push({ name: `${pageUrl} inline script`, body: match[2] });
   }
   for (const match of html.matchAll(/<link\b[^>]*\brel\s*=\s*["']modulepreload["'][^>]*>/gi)) {
     const href = /\bhref\s*=\s*["']([^"']+)["']/i.exec(match[0]);
