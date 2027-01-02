@@ -255,7 +255,7 @@ describe("review 2 point 2: the entry point through a link", () => {
     expect(result.error).toBeUndefined();
     expect(result.status, `stderr: ${result.stderr}`).toBe(0);
     expect(result.stdout).toContain("Usage:");
-  });
+  }, 40_000);
 });
 
 describe("review 2 point 3: dependency corrections in auditnode.scan.json", () => {

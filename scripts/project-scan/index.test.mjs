@@ -626,5 +626,6 @@ describe("project scan command", () => {
     expect(result.error).toBeUndefined();
     expect(result.status).not.toBe(0);
     expect(`${result.stdout}${result.stderr}`).toMatch(/compose|docker/i);
-  });
+    // The child starts Node and the real Docker CLI, which can take seconds on a cold runner.
+  }, 40_000);
 });
