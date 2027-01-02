@@ -72,7 +72,7 @@ jobs:
           repository: ${{ inputs.backend_repository }}
           ref: ${{ inputs.backend_sha }}
           path: AuditNode.Backend
-          token: ${{ secrets.AUDITNODE_BACKEND_READ_TOKEN }}
+          token: ${{ secrets.AUDITNODE_BACKEND_READ_TOKEN || github.token }}
           persist-credentials: false
 
       - name: Checkout approved released contract baseline
@@ -176,6 +176,9 @@ jobs:
     name: Publish matching SHA-tagged images
     needs: full-stack-gate
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout pinned frontend
@@ -191,30 +194,78 @@ jobs:
           repository: ${{ inputs.backend_repository }}
           ref: ${{ inputs.backend_sha }}
           path: AuditNode.Backend
-          token: ${{ secrets.AUDITNODE_BACKEND_READ_TOKEN }}
+          token: ${{ secrets.AUDITNODE_BACKEND_READ_TOKEN || github.token }}
           persist-credentials: false
 
-      - name: Log in to Docker Hub
+      - name: Download release gate manifest
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: pinned-release-gate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: gate-artifacts
+
+      - name: Resolve registry image names
+        id: image-names
+        shell: bash
+        env:
+          REPOSITORY_OWNER: ${{ github.repository_owner }}
+          BACKEND_SHA: ${{ inputs.backend_sha }}
+          FRONTEND_SHA: ${{ inputs.frontend_sha }}
+        run: |
+          owner="$(printf '%s' "$REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          echo "backend=ghcr.io/${owner}/auditnode-be:${BACKEND_SHA}" >> "$GITHUB_OUTPUT"
+          echo "frontend=ghcr.io/${owner}/auditnode-fe:${FRONTEND_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
-          username: ${{ secrets.DOCKER_USERNAME }}
-          password: ${{ secrets.DOCKER_PASSWORD }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
 
       - name: Publish pinned backend image
+        id: publish-backend
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: AuditNode.Backend
           file: AuditNode.Backend/Dockerfile
+          platforms: linux/amd64
           push: true
-          tags: ${{ secrets.DOCKER_USERNAME }}/auditnode-be:${{ inputs.backend_sha }}
+          tags: ${{ steps.image-names.outputs.backend }}
 
       - name: Publish pinned frontend image
+        id: publish-frontend
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: AuditNode.Frontend
           file: AuditNode.Frontend/Dockerfile
+          platforms: linux/amd64
           push: true
-          tags: ${{ secrets.DOCKER_USERNAME }}/auditnode-fe:${{ inputs.frontend_sha }}
+          tags: ${{ steps.image-names.outputs.frontend }}
+
+      - name: Record published images in the release manifest
+        shell: bash
+        env:
+          BACKEND_IMAGE: ${{ steps.image-names.outputs.backend }}
+          FRONTEND_IMAGE: ${{ steps.image-names.outputs.frontend }}
+          BACKEND_DIGEST: ${{ steps.publish-backend.outputs.digest }}
+          FRONTEND_DIGEST: ${{ steps.publish-frontend.outputs.digest }}
+        run: |
+          mkdir -p artifacts
+          test -s gate-artifacts/artifacts/release-manifest.json
+          test -n "$BACKEND_DIGEST"
+          test -n "$FRONTEND_DIGEST"
+          jq --arg backendName "$BACKEND_IMAGE" --arg backendDigest "$BACKEND_DIGEST" \
+             --arg frontendName "$FRONTEND_IMAGE" --arg frontendDigest "$FRONTEND_DIGEST" \
+            '.images = {backend: {name: $backendName, digest: $backendDigest}, frontend: {name: $frontendName, digest: $frontendDigest}}' \
+            gate-artifacts/artifacts/release-manifest.json > artifacts/release-manifest.json
+
+      - name: Upload release manifest with image digests
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: pinned-release-manifest-${{ github.run_id }}-${{ github.run_attempt }}
+          path: artifacts/release-manifest.json
+          if-no-files-found: error
+          retention-days: 30

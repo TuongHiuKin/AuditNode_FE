@@ -163,11 +163,25 @@ Published ports bind only to loopback. Override `E2E_POSTGRES_PORT`, `E2E_BACKEN
 
 ## Pinned release workflow
 
-`.github/workflows/pinned-release.yml` is the only workflow that publishes AuditNode application images. A release operator supplies full 40-character `backend_sha` and `frontend_sha` values plus the backend repository name. The workflow checks out both immutable revisions, verifies the resolved SHAs, records them in a release-candidate manifest, and runs this complete stack including the two-process SystemAdmin invariant before publishing.
+`.github/workflows/pinned-release.yml` is the only workflow that publishes AuditNode application images. A release operator starts it from **Actions > Pinned Full-Stack Release > Run workflow** (or `gh workflow run pinned-release.yml`) with four inputs: `backend_repository` in `owner/name` form, the full 40-character `backend_sha`, the full 40-character `frontend_sha`, and `released_frontend_sha`, an approved previous release frontend commit that contains the OpenAPI baseline.
 
-The cross-repository checkout uses `AUDITNODE_BACKEND_READ_TOKEN`, which must be a fine-grained token with read-only Contents access to the backend repository. Docker Hub credentials remain in `DOCKER_USERNAME` and `DOCKER_PASSWORD`. E2E identities and client secrets are synthetic workflow-local values used only by the disposable Compose project; they are not development or production credentials.
+The `full-stack-gate` job checks out both immutable revisions, verifies the resolved SHAs, records a release-candidate manifest, and runs this complete stack including the two-process SystemAdmin invariant. Only after that job passes does `publish-images` build and push the two images to the GitHub Container Registry:
 
-Published images are tagged with their respective commit SHA, not `latest`. The uploaded release manifest is the matching-set record. Standard backend/frontend CI workflows still build and test pushes to `main`, but do not publish images independently.
+- `ghcr.io/<owner in lower case>/auditnode-be:<backend_sha>`
+- `ghcr.io/<owner in lower case>/auditnode-fe:<frontend_sha>`
+
+Tags are the full commit SHAs, never `latest`, and both images are built for `linux/amd64`. The publish job logs in to `ghcr.io` with the workflow's own `github.token`; `packages: write` is granted to that job alone, so no registry secret is stored. The cross-repository checkout uses `AUDITNODE_BACKEND_READ_TOKEN` when it is set and falls back to `github.token`, because the backend repository is public. E2E identities and client secrets are synthetic workflow-local values used only by the disposable Compose project; they are not development or production credentials.
+
+The gate keeps its own `pinned-release-gate-<run id>-<run attempt>` artifact for a run that fails later. Once both images are pushed, `publish-images` takes the gate's manifest, adds the two image names with their registry digests under `images.backend` and `images.frontend`, and uploads the finished manifest as `pinned-release-manifest-<run id>-<run attempt>`.
+
+To deploy that release, pass the two image references to the production Compose stack through `AUDITNODE_BE_IMAGE` and `AUDITNODE_FE_IMAGE`:
+
+```text
+AUDITNODE_BE_IMAGE=ghcr.io/<owner>/auditnode-be:<backend_sha>
+AUDITNODE_FE_IMAGE=ghcr.io/<owner>/auditnode-fe:<frontend_sha>
+```
+
+Use the same lower-case owner as the published tags, and take the digests from the finished release manifest when verifying the pulled images. Standard backend/frontend CI workflows still build and test pushes to `main`, but do not publish images independently.
 
 ## Playwright suite boundaries
 
