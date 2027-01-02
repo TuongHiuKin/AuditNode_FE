@@ -80,12 +80,13 @@ jobs:
       # get. `npm run build` proves the bundle compiles; it says nothing about the headers attached
       # to it. nginx drops a server-level add_header set the moment a location declares one of its
       # own, and every SPA route falls back to index.html — so this runs the real image and checks
-      # the routes, not the config file.
+      # the routes, not the config file. The same container also checks that the served scripts
+      # carry no hard-coded localhost API address.
       - name: Build the production image
         shell: bash
         run: docker build -t auditnode-frontend:ci .
 
-      - name: Serve the image and check its security headers
+      - name: Serve the image and check its security headers and API origin
         shell: bash
         run: |
           set -euo pipefail
@@ -96,6 +97,7 @@ jobs:
             sleep 1
           done
           node scripts/check-security-headers.mjs http://127.0.0.1:8080
+          node scripts/check-served-api-origin.mjs http://127.0.0.1:8080
 
       - name: Verify Sonar configuration
         if: vars.SONAR_ENABLED == 'true'

@@ -11,6 +11,10 @@ RUN npm ci --prefer-offline
 
 # Copy source files and build
 COPY . .
+
+# Optional: the API origin this image calls when it is not the origin serving the page.
+# Left unset, the production bundle calls the origin that served the page.
+ARG VITE_API_BASE_URL
 RUN npm run build
 
 # ─────────────────────────────────────────────
