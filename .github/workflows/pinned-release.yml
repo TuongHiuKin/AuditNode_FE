@@ -46,6 +46,8 @@ jobs:
   full-stack-gate:
     name: Full-stack and distributed identity gate
     runs-on: ubuntu-latest
+    outputs:
+      gate-artifact-name: pinned-release-gate-${{ github.run_id }}-${{ github.run_attempt }}
     env:
       BACKEND_SHA: ${{ inputs.backend_sha }}
       FRONTEND_SHA: ${{ inputs.frontend_sha }}
@@ -88,6 +90,10 @@ jobs:
           test "$(git -C AuditNode.Frontend rev-parse HEAD)" = "$FRONTEND_SHA"
           test "$(git -C AuditNode.Backend rev-parse HEAD)" = "$BACKEND_SHA"
           test "$(git -C AuditNode.Frontend.Released rev-parse HEAD)" = "$RELEASED_FRONTEND_SHA"
+
+      - name: Prepare frontend mount points
+        run: |
+          mkdir -p AuditNode.Frontend/node_modules AuditNode.Frontend/artifacts
 
       - name: Run pinned full-stack E2E
         run: >-
@@ -200,7 +206,7 @@ jobs:
       - name: Download release gate manifest
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:
-          name: pinned-release-gate-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ needs.full-stack-gate.outputs.gate-artifact-name }}
           path: gate-artifacts
 
       - name: Resolve registry image names
