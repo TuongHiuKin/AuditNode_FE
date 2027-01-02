@@ -1,22 +1,35 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type WebSocket } from "@playwright/test";
 import { proxyLog, signIn } from "./stack";
 
 /** A log line for the hub itself, not for its `/hub/negotiate` request. */
 const HUB_REQUEST_LINE = /\/api\/v1\/probe-status\/hub(?=[\s?"])/;
 
 test("the live status channel opens as a WebSocket and the proxy log keeps the token out", async ({ page }) => {
-  const sockets: string[] = [];
-  page.on("websocket", (socket) => sockets.push(socket.url()));
+  const hubUrls: string[] = [];
+  const receivedFrames = new Set<WebSocket>();
+
+  page.on("websocket", (socket) => {
+    if (new URL(socket.url()).pathname !== "/api/v1/probe-status/hub") return;
+    hubUrls.push(socket.url());
+    // Playwright also reports a handshake the server refused; only a received frame shows that
+    // the upgrade and the SignalR handshake actually completed.
+    socket.on("framereceived", () => receivedFrames.add(socket));
+  });
 
   await signIn(page);
 
   await expect.poll(
-    () => sockets.find((url) => url.includes("/api/v1/probe-status/hub")),
-    { timeout: 20_000, message: "the live status hub opened a socket" },
-  ).toBeTruthy();
-  const hubUrl = new URL(sockets.find((url) => url.includes("/api/v1/probe-status/hub"))!);
+    () => hubUrls.length,
+    { timeout: 20_000, message: "the live status hub opened a WebSocket" },
+  ).toBeGreaterThan(0);
+  const hubUrl = new URL(hubUrls[0]);
   expect(hubUrl.protocol, "the hub used WebSocket, not long polling").toBe("wss:");
   expect(hubUrl.searchParams.get("access_token"), "the handshake carries the token in its query string").toBeTruthy();
+
+  await expect.poll(
+    () => receivedFrames.size,
+    { timeout: 20_000, message: "the hub WebSocket received a frame, so the upgrade completed" },
+  ).toBeGreaterThan(0);
 
   // The proxy writes the access line when the request ends, so end the channel before reading it.
   await page.close();

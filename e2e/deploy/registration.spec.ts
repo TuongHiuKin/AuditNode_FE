@@ -7,6 +7,18 @@ import { expect, test } from "@playwright/test";
  */
 const registrationOpen = process.env.E2E_DEPLOY_REGISTRATION_OPEN === "1";
 
+/**
+ * ASP.NET routing ignores case and a trailing slash and decodes the path, while an nginx exact
+ * `location =` matches the raw string only; each of these spellings reaches the same action, so
+ * each has to be closed.
+ */
+const CLOSED_SPELLINGS = [
+  "/api/v1/auth/register",
+  "/api/v1/Auth/Register",
+  "/api/v1/auth/register/",
+  "/api/v1/auth/%72egister",
+];
+
 test.describe("self-registration through the proxy", () => {
   test("answers 403 with a JSON message by default and the form shows it", async ({ page, request }) => {
     test.skip(registrationOpen, "the stack runs with registration open in the second phase");
@@ -18,13 +30,16 @@ test.describe("self-registration through the proxy", () => {
       password: "LongEnough!Pass1",
     };
 
-    const response = await request.post("/api/v1/auth/register", { data: account });
-    expect(response.status(), "registration is closed by default").toBe(403);
-    expect(response.headers()["content-type"], "the refusal is JSON").toContain("application/json");
-    const body = await response.json() as { message?: unknown };
-    expect(typeof body.message, "the 403 carries a JSON message").toBe("string");
-    const message = (body.message as string).trim();
-    expect(message.length).toBeGreaterThan(0);
+    let message = "";
+    for (const spelling of CLOSED_SPELLINGS) {
+      const response = await request.post(spelling, { data: account });
+      expect(response.status(), `${spelling} is closed by default`).toBe(403);
+      expect(response.headers()["content-type"], `${spelling} answers JSON`).toContain("application/json");
+      const body = await response.json() as { message?: unknown };
+      expect(typeof body.message, `${spelling} carries a JSON message`).toBe("string");
+      message = (body.message as string).trim();
+      expect(message.length, `${spelling} message is not empty`).toBeGreaterThan(0);
+    }
 
     await page.goto("/register");
     await page.locator("#reg-username").fill(account.username);

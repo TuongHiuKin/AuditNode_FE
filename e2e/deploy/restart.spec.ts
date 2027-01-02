@@ -1,8 +1,11 @@
 import { expect, test } from "@playwright/test";
 import { actor } from "../fixtures/actors";
-import { restartService, waitForPostgres } from "./stack";
+import { recreateService, waitForPostgres } from "./stack";
 
-test("restarting the stack keeps the data and a list cursor from before the restart", async ({ request }) => {
+test("recreating the containers keeps the data and a list cursor from before the restart", async ({ request }) => {
+  // Recreating postgres, waiting for it and recreating the API takes more than the default 30 s.
+  test.setTimeout(240_000);
+
   const login = await request.post("/api/v1/auth/login", { data: actor("systemAdmin") });
   expect(login.status(), "precondition: sign-in").toBe(200);
   const { accessToken } = await login.json() as { accessToken: string };
@@ -39,17 +42,19 @@ test("restarting the stack keeps the data and a list cursor from before the rest
   expect(first.items).toHaveLength(1);
   expect(first.nextCursor, "the first page carries a cursor to the next page").toBeTruthy();
 
-  restartService("postgres");
+  // New containers from the Compose files, same named volumes; the proxy stays up, so it has to
+  // find the backend's new address as well.
+  recreateService("postgres");
   await waitForPostgres();
-  restartService("backend");
+  recreateService("backend");
   await expect.poll(
     async () => (await request.get("/api/v1/auth/me")).status(),
-    { timeout: 120_000, message: "the API answers again after the restart" },
+    { timeout: 120_000, message: "the proxy answers again through the recreated backend" },
   ).toBe(401);
 
-  const afterRestart = await request.get("/api/v1/servers?limit=100", { headers });
-  expect(afterRestart.status(), "the access token still works after the restart").toBe(200);
-  const listed = await afterRestart.json() as { items: Array<{ hostname: string }> };
+  const afterRecreate = await request.get("/api/v1/servers?limit=100", { headers });
+  expect(afterRecreate.status(), "the access token still works after the restart").toBe(200);
+  const listed = await afterRecreate.json() as { items: Array<{ hostname: string }> };
   const listedHostnames = listed.items.map((item) => item.hostname);
   for (const hostname of hostnames) {
     expect(listedHostnames, `${hostname} survived the restart`).toContain(hostname);

@@ -1,13 +1,15 @@
 import { spawnSync } from "node:child_process";
+import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { actor } from "../fixtures/actors";
 
 /**
  * The `deploy` Playwright project runs against the production Compose stack that
- * `npm run e2e:deploy` starts. `e2e/deploy/run.mjs` knows the Compose project name and exports
- * it as `E2E_DEPLOY_PROJECT`; Compose names each container `<project>-<service>-1`. The bootstrap
- * administrator's credentials arrive the way the other specs read an actor: `run.mjs` exports
- * `E2E_SYSTEM_ADMIN_USERNAME` and `E2E_SYSTEM_ADMIN_PASSWORD` for the stack it started.
+ * `npm run e2e:deploy` starts. `e2e/deploy/run.mjs` knows the Compose project name, the Compose
+ * files and the env file it started the stack with, and exports them as `E2E_DEPLOY_PROJECT`,
+ * `E2E_DEPLOY_COMPOSE_FILES` (`path.delimiter`-separated) and `E2E_DEPLOY_ENV_FILE`. Compose names
+ * each container `<project>-<service>-1`. The bootstrap administrator's credentials arrive the way
+ * the other specs read an actor: `E2E_SYSTEM_ADMIN_USERNAME` and `E2E_SYSTEM_ADMIN_PASSWORD`.
  */
 export const deployProject = process.env.E2E_DEPLOY_PROJECT ?? "auditnode-deploy";
 
@@ -27,14 +29,58 @@ export function dockerOrThrow(args: string[]): string {
   return output;
 }
 
-/** Restarts one service of the running stack; Compose keeps the container and its volumes. */
-export function restartService(service: string): void {
-  dockerOrThrow(["restart", deployContainer(service)]);
+/** The Compose command line the stack was started with, read from what run.mjs exports. */
+export function composeCommand(): string[] {
+  const files = (process.env.E2E_DEPLOY_COMPOSE_FILES ?? "")
+    .split(path.delimiter)
+    .map((file) => file.trim())
+    .filter(Boolean);
+  const envFile = process.env.E2E_DEPLOY_ENV_FILE ?? "";
+  if (!files.length || !envFile) {
+    throw new Error("e2e/deploy/run.mjs must export E2E_DEPLOY_COMPOSE_FILES and E2E_DEPLOY_ENV_FILE");
+  }
+  return [
+    "compose",
+    "-p",
+    deployProject,
+    ...files.flatMap((file) => ["-f", file]),
+    "--env-file",
+    envFile,
+  ];
+}
+
+/**
+ * Removes a service's container and creates a new one from the Compose files: the container's
+ * own file system starts empty, the named volumes stay. This is the same container replacement an
+ * image update performs.
+ */
+export function recreateService(service: string): void {
+  dockerOrThrow([...composeCommand(), "rm", "--force", "--stop", service]);
+  dockerOrThrow([...composeCommand(), "up", "-d", "--no-deps", service]);
 }
 
 /** The proxy container's log: access lines on stdout, errors on stderr. */
 export function proxyLog(): string {
   return dockerOrThrow(["logs", deployContainer("proxy")]);
+}
+
+/** Every network a container is attached to, with the address it holds there. */
+export function containerNetworks(service: string): Array<{ network: string; address: string }> {
+  const output = dockerOrThrow([
+    "inspect",
+    deployContainer(service),
+    "--format",
+    "{{range $name, $network := .NetworkSettings.Networks}}{{$name}}={{$network.IPAddress}}{{println}}{{end}}",
+  ]);
+  return output
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const separator = line.indexOf("=");
+      return { network: line.slice(0, separator), address: line.slice(separator + 1) };
+    })
+    .filter((entry) => entry.network.length > 0 && entry.address.length > 0);
 }
 
 /** Signs in through the HTTPS origin as the bootstrap administrator. */
@@ -47,7 +93,7 @@ export async function signIn(page: Page): Promise<void> {
   await expect(page.getByRole("link", { name: /^users$/i })).toBeVisible({ timeout: 15_000 });
 }
 
-/** Waits until the database accepts connections again after a restart. */
+/** Waits until the database accepts connections again after the container was recreated. */
 export async function waitForPostgres(): Promise<void> {
   await expect.poll(
     () => docker(["exec", deployContainer("postgres"), "pg_isready"]).status,
